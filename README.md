@@ -70,9 +70,14 @@ second one there; `fx-chain-005-dev` lets it ring on instead. Open: whether a pr
 `fx-chain-006-dev` on the device: switching the second effect and stepping its first control worked on both sends, with
 no freeze.
 
+`fx-chain-007-dev` on the device: the gesture worked on both sends, and the page's names and values followed it. One 25 s
+run with a loop playing and both chains on: FX I 8.3%, FX II 6.6%, whole block 77.6% on average and 98.8% at worst, no
+late blocks or glitches, 4 tail kills, voice budget 21+1. The effects chosen on each send were not noted, so the
+per-send figures do not compare directly with `fx-chain-004-dev`.
+
 ## Device check for this version
 
-`fx-chain-007-dev` has passed host tests only.
+Checks 1 to 4 and 6 passed on `fx-chain-007-dev`. Check 5 was not reported separately.
 
 1. FX track, hold its key, encoder 1 right and left: `2/2` and `1/2` popups, and the page's titles and values follow.
 2. `2/2` shown, key released: the encoders change the sound of the second effect, not of the first.
