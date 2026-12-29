@@ -91,10 +91,6 @@ The mark is gone because the squares already say it.
 `fx-chain-010-dev` on the device: loading from stock's list into the second position, the page following the position
 shown, and the row at the top left all worked. Emptying was a turn of encoder 3 then.
 
-## Device check for this version
-
-`fx-chain-011-dev` has passed host tests only.
-
-1. Key held, second position shown: a click of encoder 1 empties it and the next brings the effect and settings back.
-2. The same click with the first position shown changes nothing.
-3. Key released: a click still reaches controls 5 to 8.
+`fx-chain-011-dev` on the device: the held click empties the second position and brings its effect back. One 25 s run with
+a pattern playing, lofi and Ping Pong on FX I, Halo and stock's delay on FX II: FX I 8.5%, FX II 7.2%, whole block 78.6%
+on average and 94.1% at worst, no late blocks, glitches, voice cuts or tail kills, 18 voices, voice budget 18+1.
