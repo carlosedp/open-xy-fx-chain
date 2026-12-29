@@ -1,0 +1,13 @@
+{
+  "id": "fx_chain",
+  "name": "FX chain prototype",
+  "description": "Prototype: runs a second effect after the one each FX send holds.",
+  "claims": [],
+  "actions": [],
+  "platformExtensions": [
+    "platform/fx_chain"
+  ],
+  "capabilities": [
+    "idle"
+  ]
+}

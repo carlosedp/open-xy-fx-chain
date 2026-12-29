@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "fx_chain",
+  "status": "prototype",
+  "sdk": {
+    "version": "2.0.0"
+  },
+  "profile": "opxy-1.2.1",
+  "units": [
+    {
+      "source": "chain.cpp",
+      "role": "audio"
+    },
+    {
+      "source": "control.cpp",
+      "role": "gui"
+    },
+    {
+      "source": "hook.s",
+      "role": "audio"
+    },
+    {
+      "source": "turn.s",
+      "role": "gui"
+    }
+  ],
+  "hooks": [
+    {
+      "at": "0x8d50f6c8",
+      "expect": "61007ab9",
+      "kind": "call",
+      "to": "fx_chain_hook",
+      "reason": "The send's effect call, CALL (P1), and the reload of P2 after it: runs the send's second effect"
+    },
+    {
+      "at": "0x8d50f28a",
+      "expect": "00e3bf6a",
+      "kind": "call",
+      "to": "fx_chain_reset",
+      "reason": "The call before the engine reset's init loop: second effects are reset too"
+    },
+    {
+      "at": "0x8d5b144e",
+      "expect": "2d6c2a91",
+      "kind": "call",
+      "to": "fx_chain_receive_hook",
+      "reason": "P5 += 5; R2 = [P5]; in the audio processor's global parameter receiver: takes the control link's messages first"
+    },
+    {
+      "at": "0x8d51f204",
+      "expect": "00602168",
+      "kind": "call",
+      "to": "fx_chain_turn_hook",
+      "reason": "R0 = 0; P1 = 4; in stock's note of a moved encoder: a turn made while an FX track key is held is taken before any page sees it"
+    }
+  ],
+  "patches": [
+    {
+      "file": "send_fx.diff",
+      "baseline": {
+        "sdk/platform/opxy-1.2.1/audio/SendFx.cpp": "01c65940976ef6b70323d734ca4b13470a96576b5a78d9cce6aa978f8b07645b"
+      }
+    },
+    {
+      "file": "synth_controls.diff",
+      "baseline": {
+        "sdk/platform/opxy-1.2.1/synth/SynthControls.cpp": "0a233858621b45543d314581ccb5131746031996fe1db0da46373cd565dc770d"
+      }
+    }
+  ],
+  "headers": "include"
+}

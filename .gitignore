@@ -1,0 +1,6 @@
+measurements.jsonl
+__pycache__/
+*.ldr
+*.tfw
+*.syx
+/local/

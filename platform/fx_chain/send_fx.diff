@@ -1,0 +1,112 @@
+--- a/sdk/platform/opxy-1.2.1/audio/SendFx.cpp
++++ b/sdk/platform/opxy-1.2.1/audio/SendFx.cpp
+@@ -62,6 +62,8 @@
+ /// @param track Zero-based stock track index.
+ /// @param bus Borrowed bus for this call.
+ extern "C" void sdk_send_fx(opxy::u32 engine, opxy::u32 track, opxy::i32* bus) __asm__("sdk_send_fx");
++/// fx_chain (chain.cpp): a send's hold with its second effect's added.
++extern "C" opxy::u32 fx_chain_hold(opxy::u32 send, opxy::u32 first) __asm__("fx_chain_hold");
+ /// Each send's bus-shifted effect, as its init last recorded it (SendBus.hpp).
+ opxy::platform::send_bus::Slot sdk_send_bus[opxy::platform::send_bus::sends];
+ 
+@@ -248,7 +250,8 @@
+         return;
+     }
+     Send& send = sends[index];
+-    const u32 hold = hold_of(track, index);
++    // fx_chain: a send also waits out its second effect's tail before it idles.
++    const u32 hold = fx_chain_hold(index, hold_of(track, index));
+     if (hold == platform::send_bus::endless) {
+         // An effect with an unbounded tail never idles: no scan can change that, so
+         // none runs. Its count stays 0 and an idle send wakes, as below. The count
+@@ -289,3 +292,90 @@
+     stock<Publish>(kPublish)(kInputMeter + index, 0);
+     stock<Publish>(kPublish)(kInputMeter + 2 + index, 0);
+ }
++
++// fx_chain: what the second effect slots need from stock. Audio thread.
++namespace {
++/// Two words: each send's 1 MiB scratch region, set at start-up. FX II's is first: stock's scratch call
++/// (8d50e048) indexes them by slot == 14.
++OPXY_STOCK_AT(kScratch, 84a50b90);
++/// Stock's scratch call gives at most a region's first 512 KiB, its one stereo call 64 KiB.
++const u32 kUpperHalf = 0x80000;
++/// Sends whose second effect must be built again: at start-up and after an engine reset. A new first effect
++/// leaves it alone, so its tail rings on.
++volatile bool chain_stale[kSends] = {true, true};
++}
++extern "C" u32 fx_chain_send(const void* object) __asm__("fx_chain_send");
++extern "C" bool fx_chain_stale(u32 send) __asm__("fx_chain_stale");
++extern "C" u32 fx_chain_start(u32 send, void* object) __asm__("fx_chain_start");
++extern "C" u32 fx_chain_reset(u32 a, u32 b, u32 c) __asm__("fx_chain_reset");
++
++/// @brief The send (0 or 1) whose first effect is object, or 2 for any other object.
++u32 fx_chain_send(const void* object) {
++    for (u32 send = 0; send < kSends; ++send)
++        if (reinterpret_cast<u32>(object) == *at<const volatile u32>(kObjects + (kFirstSend + send) * 4)) return send;
++    return kSends;
++}
++/// @brief Whether the send's second effect must be built again; asking clears it.
++bool fx_chain_stale(u32 send) {
++    const bool stale = chain_stale[send];
++    chain_stale[send] = false;
++    return stale;
++}
++/// @brief Runs a second effect's init as the send's own, with the upper half of the send's scratch region as its
++/// buffer. The first effect's record in sdk_send_bus is kept.
++/// @return The hold the init declared.
++u32 fx_chain_start(u32 send, void* object) {
++    volatile u32* const region = at<volatile u32>(kScratch + (send ? 0 : 4));
++    platform::send_bus::Slot& bus = sdk_send_bus[send];
++    const u32 base = *region, hold = bus.hold;
++    const void* const vtable = bus.vtable;
++    *region = base + kUpperHalf;
++    (*static_cast<void (* const* const*)(void*, u32)>(object))[5](object, kFirstSend + send);
++    *region = base;
++    const u32 own = bus.hold;
++    bus.vtable = nullptr;
++    bus.hold = hold;
++    bus.vtable = vtable;
++    return own;
++}
++/// @brief In place of a call in stock's engine reset, just before it runs every effect's init again.
++u32 fx_chain_reset(u32 a, u32 b, u32 c) {
++    for (u32 send = 0; send < kSends; ++send) chain_stale[send] = true;
++    return stock<u32(u32, u32, u32)>(OPXY_STOCK(8d51c808))(a, b, c);
++}
++
++// fx_chain: the control link's stock calls (Link.hpp). Controller side; hook.s receives on the audio side.
++namespace {
++/// Byte: the selected track, FX I and FX II being 14 and 15.
++OPXY_STOCK_AT(kChainSelected, 840a0534);
++}
++extern "C" void fx_chain_send_word(u32 id, i32 value) __asm__("fx_chain_send_word");
++extern "C" u32 fx_chain_selected() __asm__("fx_chain_selected");
++extern "C" void fx_chain_popup(const char* text) __asm__("fx_chain_popup");
++
++/// @brief Controller: sends one global parameter message to the audio processor.
++void fx_chain_send_word(u32 id, i32 value) { stock<void(u32, i32)>(OPXY_STOCK(8d4dc84c))(id, value); }
++/// @brief Controller: the selected send (0 or 1), or 2 on any other track.
++u32 fx_chain_selected() {
++    const u32 send = *at<const volatile unsigned char>(kChainSelected) - kFirstSend;
++    return send < kSends ? send : kSends;
++}
++/// @brief Controller: stock's short popup. The text must stay in place while it shows.
++void fx_chain_popup(const char* text) {
++    stock<void(const char*, u32, u32, u32)>(OPXY_STOCK(8d549168))(text, 1, 0, 0x3f000000u);
++}
++
++// fx_chain: turn.s, inside stock's note of a moved encoder (8d51f1fc).
++namespace {
++/// The encoder dispatcher 8c0b5c0c after that note, and its way out past the page on top.
++OPXY_STOCK_AT(kTurnNoted, 8c0b5c58);
++OPXY_STOCK_AT(kTurnDone, 8c0b5c84);
++}
++extern "C" bool fx_chain_turn(u32 encoder, const i32* event) __asm__("fx_chain_turn");
++extern "C" void fx_chain_moved(u32 encoder, const i32* event, u32* return_address) __asm__("fx_chain_moved");
++
++/// @brief Controller: gives the turn to fx_chain_turn first; one it takes returns past the page. A click's note is left
++/// alone, and its event is not one.
++void fx_chain_moved(u32 encoder, const i32* event, u32* return_address) {
++    if (*return_address == kTurnNoted && fx_chain_turn(encoder, event)) *return_address = kTurnDone;
++}
