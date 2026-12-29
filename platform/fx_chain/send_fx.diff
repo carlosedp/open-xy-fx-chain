@@ -19,7 +19,7 @@
      if (hold == platform::send_bus::endless) {
          // An effect with an unbounded tail never idles: no scan can change that, so
          // none runs. Its count stays 0 and an idle send wakes, as below. The count
-@@ -289,3 +292,90 @@
+@@ -289,3 +292,112 @@
      stock<Publish>(kPublish)(kInputMeter + index, 0);
      stock<Publish>(kPublish)(kInputMeter + 2 + index, 0);
  }
@@ -109,4 +109,26 @@
 +/// alone, and its event is not one.
 +void fx_chain_moved(u32 encoder, const i32* event, u32* return_address) {
 +    if (*return_address == kTurnNoted && fx_chain_turn(encoder, event)) *return_address = kTurnDone;
++}
++
++// fx_chain: the end of the display task's page loop, 8d5214d8.
++extern "C" void fx_chain_draw(unsigned short* frame, u32 send) __asm__("fx_chain_draw");
++extern "C" void fx_chain_frame(u32 argument) __asm__("fx_chain_frame");
++namespace {
++/// The word that names the aux controller's tab: 0 is a send's FX page.
++const u32 kChainTab = 0x0801eae4;
++/// The buffer being drawn, one of the two whose addresses follow.
++const u32 kChainDrawing = 0x08035d44;
++OPXY_STOCK_AT(kChainFrames, 84017a60);
++OPXY_STOCK_AT(kChainScreen, 8400b9d0);
++}
++
++/// @brief Makes the call the hook replaced, then marks the frame if it shows a send's FX page.
++void fx_chain_frame(u32 argument) {
++    stock<void(u32)>(OPXY_STOCK(8d51f3a8))(argument);
++    const auto read = [](u32 address) { return *at<const volatile u32>(address); };
++    const u32 send = fx_chain_selected(), frame = read(kChainDrawing);
++    if (send >= kSends || read(kChainScreen) != 1 || read(kChainTab) != 0) return;
++    if (!frame || (frame != read(kChainFrames) && frame != read(kChainFrames + 4))) return;
++    fx_chain_draw(at<unsigned short>(frame), send);
 +}

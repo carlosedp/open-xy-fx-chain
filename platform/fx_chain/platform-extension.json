@@ -52,6 +52,13 @@
       "kind": "call",
       "to": "fx_chain_turn_hook",
       "reason": "R0 = 0; P1 = 4; in stock's note of a moved encoder: a turn made while an FX track key is held is taken before any page sees it"
+    },
+    {
+      "at": "0x8d5214d8",
+      "expect": "ffe368ef",
+      "kind": "call",
+      "to": "fx_chain_frame",
+      "reason": "the last call of the display task's page loop: every page is in the frame, so the FX page's row of positions goes on top"
     }
   ],
   "patches": [

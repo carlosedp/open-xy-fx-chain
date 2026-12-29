@@ -7,6 +7,8 @@
 /// @param event Stock's: the continuous step, the signed detents and the speed.
 /// @return Whether the turn was taken.
 extern "C" bool fx_chain_turn(opxy::u32 encoder, const opxy::i32* event) __asm__("fx_chain_turn");
+/// @brief Display task: draws the send's row of positions over a finished frame of the send's page.
+extern "C" void fx_chain_draw(unsigned short* frame, opxy::u32 send) __asm__("fx_chain_draw");
 /// @brief Whether the send's page shows its second effect.
 extern "C" bool fx_chain_second(opxy::u32 send) __asm__("fx_chain_second");
 /// @brief The second effect's engine ID, 0 for an empty slot.

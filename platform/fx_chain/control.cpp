@@ -1,6 +1,7 @@
 // The controller's end of the link: what each second slot should hold, and which position the FX page shows.
 // GUI processor only.
 #include "Link.hpp"
+#include "Marks.hpp"
 #include "Page.hpp"
 #include <opxy/experimental/fx_chain/Control.hpp>
 
@@ -54,6 +55,12 @@ bool fx_chain_turn(u32 encoder, const i32* event) {
     if (detents && encoder == 0) show(position(send), detents > 0);
     if (detents && encoder == 2) choose(position(send), detents > 0);
     return true;
+}
+void fx_chain_draw(unsigned short* frame, u32 send) {
+    if (send >= 2) return;
+    // The display task only reads: until the controller's first update the slots hold their start-up choice.
+    const u32 effect = ready ? positions[send].slot.effect : fx_chain::initial[send];
+    fx_chain::marks::draw(frame, positions[send].shown, 1u | (effect != 0) << 1, fx_chain::positions);
 }
 bool fx_chain_second(u32 send) { return send < 2 && position(send).shown; }
 u32 fx_chain_engine(u32 send) { return fx_chain::choices[position(send).slot.effect].engine(); }

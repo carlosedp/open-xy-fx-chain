@@ -24,6 +24,8 @@ const Choice choices[] = {
      {858993459, 1181116006, 257698038, 107374182, 966367641, 1460288880, 0, 2147483647}},
 };
 const opxy::u32 choice_count = sizeof(choices) / sizeof(choices[0]);
+/// Effects in series on a send, stock's first one included.
+const opxy::u32 positions = 2;
 /// What each send's second slot holds at start-up, on both processors.
 const opxy::u32 initial[2] = {1, 2};
 }

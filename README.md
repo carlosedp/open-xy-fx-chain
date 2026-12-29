@@ -19,6 +19,9 @@ build offers. Nothing is stored in projects yet.
 - `turn.s` takes an encoder turn before any page sees it. Its site, `8d51f204`, is in stock's note of a moved encoder.
   A turn the gesture takes returns to the end of the encoder dispatcher `8c0b5c0c`.
 - `synth_controls.diff` lets the FX page show and edit the second effect, with the SDK's own titles, captions and steps.
+- `Marks.hpp` draws the send at the bottom of the FX page: `I`, one square per position and `O`, joined by dots. The
+  square shown is white; an empty position is hollow. It draws into the finished frame, after the display task's page
+  loop (`8d5214d8`).
 - `control.cpp` keeps what the controller knows of both second effects. Edits between two controller updates go out as
   one group of messages. `extension.cpp` reports the FX track keys and project changes. A change of project clears
   both tails.
@@ -36,14 +39,15 @@ controls 5 to 8, as for any effect.
 
 Limits: second effects must be SDK effects without a shift row, audio snapshots or the `l2_data` capability. A send
 with no first effect does not run its second one. The second effect has no step locks or LFOs. A first effect that draws
-its own screen keeps drawing itself while `2/2` is shown. The position shows only in the popup, not yet on the page.
+its own screen keeps drawing itself while `2/2` is shown. The row is drawn over
+whatever a page or popup has at the bottom centre.
 
 ## Build and test
 
 From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
-    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-007-dev
+    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-009-dev
 
 `python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
 
@@ -72,17 +76,18 @@ no freeze.
 
 `fx-chain-007-dev` on the device: the gesture worked on both sends, and the page's names and values followed it. One 25 s
 run with a loop playing and both chains on: FX I 8.3%, FX II 6.6%, whole block 77.6% on average and 98.8% at worst, no
-late blocks or glitches, 4 tail kills, voice budget 21+1. The effects chosen on each send were not noted, so the
-per-send figures do not compare directly with `fx-chain-004-dev`.
+late blocks or glitches, 4 tail kills, voice budget 21+1. FX I held lofi and Halo, FX II
+phaser and Ping Pong, so the per-send figures do not compare directly with `fx-chain-004-dev`. Echoes ring on through a
+new first effect and stop on a project load.
+
+`fx-chain-008-dev` on the device: a first version of the row, with a `1/2` mark at the top left, worked on both sends.
+The mark is gone because the squares already say it.
 
 ## Device check for this version
 
-Checks 1 to 4 and 6 passed on `fx-chain-007-dev`. Check 5 was not reported separately.
+`fx-chain-009-dev` has passed host tests only.
 
-1. FX track, hold its key, encoder 1 right and left: `2/2` and `1/2` popups, and the page's titles and values follow.
-2. `2/2` shown, key released: the encoders change the sound of the second effect, not of the first.
-3. Hold the key, encoder 3: the second effect changes. Try both sends, silent and playing.
-4. Releasing the key after a turn opens or changes nothing. Holding it without a turn does what stock does.
-5. Encoders on instrument tracks, on the other FX tabs and in menus work as before.
-6. Change the first effect while echoes ring: they carry on. Load another project while they ring: they stop.
-7. The stress pattern, with `measure.py`.
+1. FX I and FX II pages: `I`, two squares and `O` at the bottom, which follow the gesture at once.
+2. Second effect set to empty: its square turns hollow.
+3. A first effect that draws its own screen shows the row too, and nothing useful is covered.
+4. No row on the other FX tabs, instrument tracks, the preset browser, menus or the mixer, and no flicker.

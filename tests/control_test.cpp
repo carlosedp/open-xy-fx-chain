@@ -43,6 +43,33 @@ int main() {
     fx_chain_edit(1, 2, 5); fx_chain_edit(1, 2, 9); fx_chain_edit(1, 3, -4);
     link::update(); link::update();
     CHECK(sent == 30 && mailbox.read(1, got) && got.effect == 2 && got.values[2] == 9 && got.values[3] == 0);
+    // The row, on a grey frame: nothing outside its black box, and one square per position.
+    using namespace fx_chain::marks;
+    static Pixel frame[width * column];
+    const auto pixel = [](u32 x, u32 y) { return frame[(width - 1 - x) * column + y]; };
+    const auto paint = [](u32 shown, u32 used, u32 count) {
+        for (u32 i = 0; i < width * column; ++i) frame[i] = 0x1234;
+        draw(frame, shown, used, count);
+    };
+    for (u32 count = 1; count <= 4; ++count) {
+        paint(count - 1, 1, count);
+        const u32 total = row_width(count), left = (width - total) / 2;
+        for (u32 x = 0; x < width; ++x) for (u32 y = 0; y < column; ++y) {
+            const bool row = x - (left - border) < total + 2 * border && y - (top - border) < square + 2 * border;
+            CHECK((pixel(x, y) != 0x1234) == row);
+            CHECK(!row || pixel(x, y) == pixel(x, 2 * top + square - 1 - y));  // the same upside down
+        }
+        for (u32 i = 0; i < count; ++i) {
+            const u32 x = left + letter + wire + i * (square + wire);
+            CHECK(pixel(x, top) == (i == count - 1 ? white : grey));
+            CHECK((pixel(x + 7, top + 7) == black) == (i != 0));
+            CHECK(pixel(x - 1, top + 7) == black && pixel(x + square, top + 7) == black);  // dots stop short
+        }
+    }
+    fx_chain_draw(frame, 2);                                                // not a send
+    CHECK(fx_chain_turn(0, down));
+    fx_chain_draw(frame, 0);                                                // 1/2, second position empty
+    CHECK(pixel(213, 198) == white && pixel(220, 205) == white && pixel(253, 198) == grey && pixel(260, 205) == black);
     link::send_key(0, false);
     CHECK(!fx_chain_turn(0, up));
     link::clear_tails(); link::update();
