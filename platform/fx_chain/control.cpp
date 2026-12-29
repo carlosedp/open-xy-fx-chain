@@ -3,6 +3,7 @@
 #include "Link.hpp"
 #include "Marks.hpp"
 #include "Page.hpp"
+#include <opxy/detail/abi/SendChain.hpp>
 #include <opxy/experimental/fx_chain/Control.hpp>
 
 extern "C" void fx_chain_send_word(opxy::u32 id, opxy::i32 value) __asm__("fx_chain_send_word");
@@ -96,20 +97,50 @@ void fx_chain_load(u32 send, u32 effect, const i32* values) {
 
 namespace opxy { namespace experimental { namespace fx_chain {
 void send_key(u32 send, bool pressed) { if (send < 2) held[send] = pressed; }
+/// Leaves both slots where a save of the project finds them.
+static void keep() {
+    for (u32 send = 0; send < 2; ++send) {
+        const ::fx_chain::Slot& slot = positions[send].slot;
+        platform::SendChainSlot& to = sdk_send_chain.slots[send][0];
+        to.used = slot.effect != ::fx_chain::empty;
+        to.effect = slot.effect;
+        for (u32 i = 0; i < 8; ++i) to.values[i] = slot.values[i];
+    }
+}
 void update() {
+    bool changed = false;
     for (u32 send = 0; send < 2; ++send) {
         Position& p = positions[send];
         take(p, choices[send]);
         if (!p.unsent) continue;
         p.unsent = false;
+        changed = true;
         ::fx_chain::publish(fx_chain_send_word, send, p.slot, ++sequence);
     }
+    if (changed) keep();
 }
-void clear_tails() {
+void project(u32 open) {
+    static u32 last = 0;
+    const bool loaded = open && open == sdk_send_chain_project;
+    if (!open || (open == last && !loaded)) return;
+    last = open;
     for (u32 send = 0; send < 2; ++send) {
         Position& p = positions[send];
-        p.slot.epoch = (p.slot.epoch + 1) & 255;
+        const platform::SendChainSlot& saved = sdk_send_chain_loaded.slots[send][0];
+        const u32 epoch = (p.slot.epoch + 1) & 255;     // silences the last project's tail
+        p.slot = ::fx_chain::initial_slot();
+        p.slot.epoch = epoch;
+        if (loaded && saved.used && saved.effect < ::fx_chain::effect_limit) {
+            p.slot.effect = saved.effect;
+            for (u32 i = 0; i < 8; ++i) p.slot.values[i] = saved.values[i];
+        }
+        p.kept = ::fx_chain::empty;
+        p.shown = false;
         p.unsent = true;
+        choices[send].seen = choices[send].count & ~1u;  // a choice made for the last project
     }
+    keep();
+    sdk_send_chain_project = 0;
+    sdk_send_chain_live = 1;
 }
 }}}

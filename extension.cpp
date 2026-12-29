@@ -7,14 +7,9 @@ namespace link = opxy::experimental::fx_chain;
 namespace {
 /// Track keys 1 to 8 are key codes 14 to 21; 7 and 8 select FX I and FX II.
 const u32 first_send_key = 20;
-u32 project = 0;
 
 void context(const Context& now) {
-    const u32 next = now.recording.project;
-    if (next && next != project) {
-        if (project) link::clear_tails();
-        project = next;
-    }
+    link::project(now.recording.project);
     link::update();
 }
 void control(const Context&, const Control& event, const Actions&) {

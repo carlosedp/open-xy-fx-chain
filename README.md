@@ -1,8 +1,11 @@
 # FX chain prototype
 
 An opt-in Open-XY extension that runs a second effect after the one each FX send holds. It is chosen from stock's own
-effect list, so it can be a stock effect or any effect machine in the build. Both second slots start empty, and nothing
-is stored in projects yet.
+effect list, so it can be a stock effect or any effect machine in the build. Both second slots are
+saved with the project.
+
+Saving needs the SDK branch `sdk/fx-chain-project-state`, which adds the `open-xy.send-chain` section to the project's
+companion file (`docs/projects.md` there). Firmware without this extension ignores the section, and a save there drops it.
 
 ## How it works
 
@@ -26,13 +29,8 @@ is stored in projects yet.
   square shown is white; an empty position is hollow. It draws into the finished frame, after the display task's page
   loop (`8d5214d8`). On a machine's own screen it shows only while the FX key is held.
 - `control.cpp` keeps what the controller knows of both second effects. Edits between two controller updates go out as
-  one group of messages. `extension.cpp` reports the FX track keys and project changes. A change of project clears
-  both tails.
-
-## Controls
-
-On an FX track, hold its key (7 for FX I, 8 for FX II) and:
-
+  one group of messages. `extension.cpp` reports the FX track keys and project changes. At a change of
+  project both second slots become what it was saved with, or empty, and their tails stop.
 - turn encoder 1: which position the page shows, the first (left) or the second (right)
 - click encoder 1, second position shown: empties it; another click puts its effect back, settings included
 
@@ -50,7 +48,7 @@ locks or LFOs.
 From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
-    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-011-dev
+    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-012-dev
 
 `python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
 
@@ -94,3 +92,8 @@ shown, and the row at the top left all worked. Emptying was a turn of encoder 3 
 `fx-chain-011-dev` on the device: the held click empties the second position and brings its effect back. One 25 s run with
 a pattern playing, lofi and Ping Pong on FX I, Halo and stock's delay on FX II: FX I 8.5%, FX II 7.2%, whole block 78.6%
 on average and 94.1% at worst, no late blocks, glitches, voice cuts or tail kills, 18 voices, voice budget 18+1.
+
+`fx-chain-012-dev` on the device: both second effects came back after saving and opening another project, and with their
+settings after a restart.
+
+Not reported yet: an emptied position after a save, and changes left unsaved.

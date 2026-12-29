@@ -7,6 +7,8 @@ namespace opxy { namespace experimental { namespace fx_chain {
 void send_key(u32 send, bool pressed);
 /// @brief Sends what changed since the last call to the audio processor, at most one group of messages per send.
 void update();
-/// @brief Silences both second effects' tails, for a change of project. update() sends it.
-void clear_tails();
+/// @brief Follows the open project: at a change, both second slots become what it was saved with, or empty, and
+/// their tails stop. update() sends it.
+/// @param open The open project's identity, or 0 for none.
+void project(u32 open);
 }}}

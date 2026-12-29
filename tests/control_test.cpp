@@ -4,6 +4,8 @@
 #include <cstdlib>
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
+opxy::platform::SendChain sdk_send_chain, sdk_send_chain_loaded;
+u32 sdk_send_chain_live = 0, sdk_send_chain_project = 0;
 static u32 selected = 0, sent = 0;
 struct None { void operator()() const {} };
 static fx_chain::Mailbox<None> mailbox;
@@ -89,7 +91,27 @@ int main() {
     link::send_key(0, false);
     frame[(width - 1 - 38) * column + 33] = 0x1234; fx_chain_draw(frame, 0, false); CHECK(pixel(38, 33) == 0x1234);
     CHECK(!fx_chain_turn(0, up) && !fx_chain_click(0, 0));
-    link::clear_tails(); link::update();
-    CHECK(sent == 30 && mailbox.read(0, got) && got.epoch == 1 && mailbox.read(1, got) && got.epoch == 1);
+    // A project's change empties both slots, or gives them what it was saved with, and stops their tails.
+    CHECK(!sdk_send_chain_live);
+    link::project(0); link::update(); CHECK(sent == 0 || !sdk_send_chain_live);
+    sent = 0;
+    link::project(100); link::update();
+    CHECK(sent == 20 && sdk_send_chain_live && mailbox.read(0, got) && got.effect == fx_chain::empty && got.epoch == 1);
+    CHECK(mailbox.read(1, got) && got.effect == fx_chain::empty && !sdk_send_chain.slots[0][0].used);
+    link::project(100); link::update(); CHECK(sent == 20);                  // the same one
+    fx_chain_load(1, 0, defaults); link::update(); fx_chain_edit(1, 2, 44); link::update();
+    const auto& kept = sdk_send_chain.slots[1][0];
+    CHECK(sent == 40 && kept.used && kept.effect == 0 && kept.values[0] == 9 && kept.values[2] == 44);
+    sdk_send_chain_loaded.slots[0][0] = {1, 62, {5, 6, 7, 8, 9, 10, 11, 12}};
+    sdk_send_chain_project = 200;                                           // loaded, not open yet
+    link::project(100); link::update(); CHECK(sent == 40 && sdk_send_chain_project == 200);
+    fx_chain_load(1, 3, defaults);                                          // chosen for the project being left
+    link::project(200); link::update();
+    CHECK(sent == 60 && !sdk_send_chain_project && fx_chain_engine(0) == 62 && fx_chain_value(0, 7) == 12);
+    CHECK(fx_chain_engine(1) == fx_chain::empty && !kept.used && sdk_send_chain.slots[0][0].values[1] == 6);
+    CHECK(mailbox.read(0, got) && got.effect == 62 && got.epoch == 2 && !fx_chain_second(0));
+    sdk_send_chain_loaded.slots[0][0].values[1] = 60; sdk_send_chain_project = 200;  // opened again
+    link::project(200); link::update(); CHECK(fx_chain_value(0, 1) == 60);
+    link::project(300); link::update(); CHECK(fx_chain_engine(0) == fx_chain::empty);  // nothing saved with it
     std::puts("ok");
 }
