@@ -4,11 +4,14 @@
 #include <opxy/types.hpp>
 
 /// @brief Offers an encoder turn before any page sees it. While the selected send's track key is held, encoder 1
-/// picks the position shown, and encoder 3 empties the second one (left) or puts its effect back (right); the other
-/// two do nothing.
+/// picks the position shown; the others do nothing.
 /// @param event Stock's: the continuous step, the signed detents and the speed.
 /// @return Whether the turn was taken.
 extern "C" bool fx_chain_turn(opxy::u32 encoder, const opxy::i32* event) __asm__("fx_chain_turn");
+/// @brief Offers an encoder click on the send's page. While its track key is held, encoder 1 empties the second
+/// position, or puts its effect back, if the page shows it; the others do nothing.
+/// @return Whether the click was taken.
+extern "C" bool fx_chain_click(opxy::u32 send, opxy::u32 encoder) __asm__("fx_chain_click");
 /// @brief Display task: draws the send's row of positions over a finished frame of its page.
 /// @param stock_page Whether the frame shows stock's FX page, not a machine's own screen.
 extern "C" void fx_chain_draw(unsigned short* frame, opxy::u32 send, bool stock_page) __asm__("fx_chain_draw");

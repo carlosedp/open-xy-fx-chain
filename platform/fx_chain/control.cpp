@@ -35,11 +35,11 @@ Choice choices[2];
 inline void ordered() { __atomic_signal_fence(__ATOMIC_SEQ_CST); }  // both tasks run on the one processor
 
 /// Empties the slot, or puts back what it held.
-void fill(Position& p, bool full) {
-    u32& effect = p.slot.effect;
-    if (full == (effect != fx_chain::empty)) return;
-    if (!full) p.kept = effect;
-    effect = full ? p.kept : fx_chain::empty;
+void toggle(Position& p) {
+    const u32 effect = p.slot.effect;
+    if (effect == fx_chain::empty && p.kept == fx_chain::empty) return;  // it never held one
+    p.slot.effect = effect == fx_chain::empty ? p.kept : fx_chain::empty;
+    p.kept = effect;
     p.unsent = true;
 }
 /// Takes a finished choice from the list.
@@ -61,10 +61,12 @@ void take(Position& p, Choice& choice) {
 bool fx_chain_turn(u32 encoder, const i32* event) {
     const u32 send = fx_chain_selected();
     if (send >= 2 || !held[send] || encoder >= 4 || !event) return false;
-    const i32 detents = event[1];
-    Position& p = positions[send];
-    if (detents && encoder == 0) p.shown = detents > 0;
-    if (detents && encoder == 2) p.shown = true, fill(p, detents > 0);
+    if (event[1] && encoder == 0) positions[send].shown = event[1] > 0;
+    return true;
+}
+bool fx_chain_click(u32 send, u32 encoder) {
+    if (send >= 2 || !held[send]) return false;
+    if (encoder == 0 && positions[send].shown) toggle(positions[send]);
     return true;
 }
 void fx_chain_draw(unsigned short* frame, u32 send, bool stock_page) {

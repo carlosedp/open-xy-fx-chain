@@ -31,11 +31,12 @@ is stored in projects yet.
 
 ## Controls
 
-On an FX track, hold its key (7 for FX I, 8 for FX II) and turn:
+On an FX track, hold its key (7 for FX I, 8 for FX II) and:
 
-- encoder 1: which position the page shows, the first (left) or the second (right)
-- encoder 3: left empties the second position, right puts its effect back
-- encoders 2 and 4: nothing yet
+- turn encoder 1: which position the page shows, the first (left) or the second (right)
+- click encoder 1, second position shown: empties it; another click puts its effect back, settings included
+
+The other encoders do nothing while the key is held.
 
 Release the key. While the second position is shown, Shift + FX key loads into it, the four encoders edit it, Shift
 turns finely and a click reaches controls 5 to 8, as for any effect.
@@ -49,7 +50,7 @@ locks or LFOs.
 From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
-    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-010-dev
+    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-011-dev
 
 `python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
 
@@ -87,13 +88,13 @@ The mark is gone because the squares already say it.
 
 `fx-chain-009-dev` on the device: the row at the bottom centre was fine. It moved because a machine's screen may use that area.
 
+`fx-chain-010-dev` on the device: loading from stock's list into the second position, the page following the position
+shown, and the row at the top left all worked. Emptying was a turn of encoder 3 then.
+
 ## Device check for this version
 
-`fx-chain-010-dev` has passed host tests only.
+`fx-chain-011-dev` has passed host tests only.
 
-1. Second position shown, Shift + FX key: a choice loads there, the first effect stays, and the list opens at it.
-2. First position shown: the list loads the first effect, as in stock.
-3. The header, titles, values and screen are those of the position shown, for stock effects and machines.
-4. Every stock effect in the second position: sound, all four settings, no freeze. Both sends, silent and playing.
-5. Encoder 3: left empties the position, right brings the same effect and settings back.
-6. The row at the top left clears the header, and shows on a machine's own screen only while the key is held.
+1. Key held, second position shown: a click of encoder 1 empties it and the next brings the effect and settings back.
+2. The same click with the first position shown changes nothing.
+3. Key released: a click still reaches controls 5 to 8.

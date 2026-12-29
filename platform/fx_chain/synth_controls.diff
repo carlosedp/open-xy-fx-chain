@@ -1,6 +1,6 @@
 --- a/sdk/platform/opxy-1.2.1/synth/SynthControls.cpp
 +++ b/sdk/platform/opxy-1.2.1/synth/SynthControls.cpp
-@@ -16,6 +16,12 @@
+@@ -16,6 +16,13 @@
  #include "DrumLocks.hpp"
  #include "DrumLockStore.hpp"
  #include "Drumline.hpp"
@@ -9,11 +9,12 @@
 +extern "C" bool fx_chain_second(opxy::u32 send) __asm__("fx_chain_second");
 +extern "C" opxy::u32 fx_chain_engine(opxy::u32 send) __asm__("fx_chain_engine");
 +extern "C" opxy::i32 fx_chain_value(opxy::u32 send, opxy::u32 slot) __asm__("fx_chain_value");
++extern "C" bool fx_chain_click(opxy::u32 send, opxy::u32 encoder) __asm__("fx_chain_click");
 +extern "C" void fx_chain_edit(opxy::u32 send, opxy::u32 slot, opxy::i32 value) __asm__("fx_chain_edit");
  
  extern "C" {
  /// @brief Route an encoder click to its alternate parameter or page.
-@@ -233,6 +239,40 @@
+@@ -233,6 +240,40 @@
          unstored[track - kSendTracks] = m != nullptr;
      }
      return m;
@@ -54,17 +55,19 @@
  }
  
  // A send track's current value of a control: stock's editor reads and writes
-@@ -486,7 +526,8 @@
+@@ -486,7 +527,10 @@
              const u32 next = m->next[t->slots[i]];
              if (next < opxy::parameter_slots) t->slots[i] = static_cast<u8>(next);
          }
 -    } else if (controller == kAuxController && (m = send_effect(selected_track(), t))) {
++    } else if (controller == kAuxController && fx_chain_click(selected_track() - kSendTracks, encoder)) {
++        // fx_chain: a click made while the send's track key is held is its own gesture.
 +    } else if (controller == kAuxController && (m = second_shown(selected_track()) ? second_effect(selected_track(), t)
 +                                                                                : send_effect(selected_track(), t))) {
          // An owned effect's send page: the click selects the position's next
          // parameter, or every position's on a paged effect.
          for (u32 i = 0; i < opxy::page_controls; ++i) {
-@@ -666,6 +707,10 @@
+@@ -666,6 +710,10 @@
  /// @param event Incoming event borrowed until return.
  /// @return Whether the gesture was handled by this path.
  u32 sdk_effect_turn(u32 project, u32 track, u32 index, u32 event) {
@@ -75,7 +78,7 @@
      Track* t;
      const SynthControls* m = nullptr;
      if (index < opxy::page_controls) m = aux_engine(track) ? machine(track, t) : send_effect(track, t);
-@@ -717,6 +762,34 @@
+@@ -717,6 +765,34 @@
  opxy::i32 shown_words[opxy::parameter_slots];
  /// Mapping between displayed positions and parameter slots.
  ShownVector shown_vector;
@@ -110,7 +113,7 @@
  }
  /// @brief Format the currently shown effect value for the stock header.
  /// @param widget Stock display object bound to this page.
-@@ -728,6 +801,7 @@
+@@ -728,6 +804,7 @@
      static char caption[16];
      Track* t;
      const u32 track = selected_track();
@@ -118,7 +121,7 @@
      const SynthControls* m = index < opxy::page_controls ? send_effect(track, t) : nullptr;
      // While Shift is held, the shift row's choices, in the captions and the bars.
      const bool row = m && m->shift && shift_held();
-@@ -787,6 +861,10 @@
+@@ -787,6 +864,10 @@
  /// @return Text associated with the selected entry.
  const char* sdk_fx_title(u32 effect, u32 index) {
      Track* t;
@@ -129,7 +132,7 @@
      const SynthControls* m = index < opxy::page_controls ? send_effect(selected_track(), t) : nullptr;
      if (m && m->engine() == effect && m->shift && shift_held()) return index < m->shift ? m->shift_titles[index] : "";
      if (m && m->engine() == effect) index = t->slots[index];
-@@ -799,13 +877,16 @@
+@@ -799,13 +880,16 @@
  /// @return False if `!m` or a subsequent check fails.
  bool sdk_send_view(u32 track, SendView* view) {
      Track* t;

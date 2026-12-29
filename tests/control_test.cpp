@@ -36,13 +36,22 @@ int main() {
     choices[1].count = 1; choices[1].effect = 5;                            // half written: left for later
     link::update(); CHECK(sent == 10 && fx_chain_engine(1) == fx_chain::empty);
     choices[1].count = 2; link::update(); CHECK(sent == 20 && fx_chain_engine(1) == 5);
-    // Encoder 3 empties the slot and puts the same effect back, settings included; it shows the slot too.
+    // A click of encoder 1 empties the slot shown, the next puts the same effect back, settings included.
     fx_chain_edit(0, 1, 77);
-    CHECK(fx_chain_turn(2, down) && fx_chain_turn(2, down) && fx_chain_second(0));
-    link::update(); CHECK(sent == 30 && mailbox.read(0, got) && got.effect == fx_chain::empty);
-    CHECK(fx_chain_turn(2, up) && fx_chain_turn(2, up));
-    link::update(); CHECK(sent == 40 && mailbox.read(0, got) && got.effect == 0 && got.values[1] == 77);
-    CHECK(fx_chain_turn(2, down));
+    link::update(); sent = 0;
+    CHECK(fx_chain_click(0, 0) && fx_chain_engine(0) == 0);                 // the first position is shown
+    CHECK(fx_chain_turn(0, up) && fx_chain_turn(2, down) && fx_chain_click(0, 2) && fx_chain_engine(0) == 0);
+    CHECK(!fx_chain_click(1, 0) && !fx_chain_click(2, 0));                  // key 8 is up; not a send
+    CHECK(fx_chain_click(0, 0));
+    link::update(); CHECK(sent == 10 && mailbox.read(0, got) && got.effect == fx_chain::empty);
+    CHECK(fx_chain_click(0, 0));
+    link::update(); CHECK(sent == 20 && mailbox.read(0, got) && got.effect == 0 && got.values[1] == 77);
+    // One that never held an effect stays as it is, and a new choice replaces an emptied one.
+    positions[1].slot = fx_chain::initial_slot(); positions[1].shown = true;
+    link::send_key(1, true); CHECK(fx_chain_click(1, 0) && fx_chain_engine(1) == fx_chain::empty && !positions[1].unsent);
+    link::send_key(1, false); positions[1].slot.effect = 5; positions[1].shown = false;
+    CHECK(fx_chain_click(0, 0)); fx_chain_load(0, 62, defaults); link::update(); CHECK(fx_chain_engine(0) == 62);
+    CHECK(fx_chain_click(0, 0) && fx_chain_engine(0) == fx_chain::empty);
     // Several edits between updates make one group.
     link::update(); sent = 0;
     fx_chain_edit(1, 2, 5); fx_chain_edit(1, 2, 9); fx_chain_edit(1, 3, -4);
@@ -79,7 +88,7 @@ int main() {
     frame[(width - 1 - 38) * column + 33] = 0x1234; fx_chain_draw(frame, 0, false); CHECK(pixel(38, 33) == white);
     link::send_key(0, false);
     frame[(width - 1 - 38) * column + 33] = 0x1234; fx_chain_draw(frame, 0, false); CHECK(pixel(38, 33) == 0x1234);
-    CHECK(!fx_chain_turn(0, up));
+    CHECK(!fx_chain_turn(0, up) && !fx_chain_click(0, 0));
     link::clear_tails(); link::update();
     CHECK(sent == 30 && mailbox.read(0, got) && got.epoch == 1 && mailbox.read(1, got) && got.epoch == 1);
     std::puts("ok");
