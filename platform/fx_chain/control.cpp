@@ -7,7 +7,6 @@
 
 extern "C" void fx_chain_send_word(opxy::u32 id, opxy::i32 value) __asm__("fx_chain_send_word");
 extern "C" opxy::u32 fx_chain_selected() __asm__("fx_chain_selected");
-extern "C" void fx_chain_popup(const char* text) __asm__("fx_chain_popup");
 
 using opxy::i32;
 using opxy::u32;
@@ -16,35 +15,46 @@ namespace {
 /// A send's second slot as the controller last set it.
 struct Position {
     fx_chain::Slot slot;
+    u32 kept;      ///< The effect an emptied slot held; its settings are still in slot.
     bool shown;    ///< The FX page shows and edits the second effect, not stock's.
     bool unsent;   ///< Changed since the last group of messages.
 };
-Position positions[2];
+Position positions[2] = {{fx_chain::initial_slot(), fx_chain::empty, false, false},
+                         {fx_chain::initial_slot(), fx_chain::empty, false, false}};
 bool held[2];      ///< The send's track key is down.
 u32 sequence;
-bool ready;
 
-Position& position(u32 send) {
-    if (!ready) {
-        for (u32 i = 0; i < 2; ++i) positions[i].slot = fx_chain::initial_slot(i);
-        ready = true;
-    }
-    return positions[send];
+/// The last choice from stock's effect list, which another task makes. count is odd while it is being written.
+struct Choice {
+    u32 effect;
+    i32 values[8];
+    volatile u32 count;
+    u32 seen;
+};
+Choice choices[2];
+inline void ordered() { __atomic_signal_fence(__ATOMIC_SEQ_CST); }  // both tasks run on the one processor
+
+/// Empties the slot, or puts back what it held.
+void fill(Position& p, bool full) {
+    u32& effect = p.slot.effect;
+    if (full == (effect != fx_chain::empty)) return;
+    if (!full) p.kept = effect;
+    effect = full ? p.kept : fx_chain::empty;
+    p.unsent = true;
 }
-void show(Position& p, bool second) {
-    p.shown = second;
-    fx_chain_popup(second ? fx_chain::choices[p.slot.effect].name : "1/2");
-}
-/// Moves one effect along the list, stopping at its ends.
-void choose(Position& p, bool up) {
-    const u32 now = p.slot.effect;
-    const u32 next = up ? now + (now + 1 < fx_chain::choice_count) : now - (now > 0);
-    if (next != now) {
-        p.slot.effect = next;
-        for (u32 i = 0; i < 8; ++i) p.slot.values[i] = fx_chain::choices[next].parameters[i];
-        p.unsent = true;
-    }
-    show(p, true);
+/// Takes a finished choice from the list.
+void take(Position& p, Choice& choice) {
+    const u32 now = choice.count;
+    if (now == choice.seen || now & 1) return;
+    ordered();
+    fx_chain::Slot next = p.slot;
+    next.effect = choice.effect;
+    for (u32 i = 0; i < 8; ++i) next.values[i] = choice.values[i];
+    ordered();
+    if (choice.count != now) return;
+    choice.seen = now;
+    p.slot = next;
+    p.unsent = true;
 }
 }
 
@@ -52,30 +62,42 @@ bool fx_chain_turn(u32 encoder, const i32* event) {
     const u32 send = fx_chain_selected();
     if (send >= 2 || !held[send] || encoder >= 4 || !event) return false;
     const i32 detents = event[1];
-    if (detents && encoder == 0) show(position(send), detents > 0);
-    if (detents && encoder == 2) choose(position(send), detents > 0);
+    Position& p = positions[send];
+    if (detents && encoder == 0) p.shown = detents > 0;
+    if (detents && encoder == 2) p.shown = true, fill(p, detents > 0);
     return true;
 }
-void fx_chain_draw(unsigned short* frame, u32 send) {
-    if (send >= 2) return;
-    // The display task only reads: until the controller's first update the slots hold their start-up choice.
-    const u32 effect = ready ? positions[send].slot.effect : fx_chain::initial[send];
-    fx_chain::marks::draw(frame, positions[send].shown, 1u | (effect != 0) << 1, fx_chain::positions);
+void fx_chain_draw(unsigned short* frame, u32 send, bool stock_page) {
+    // A machine's own screen may use all of the display, so there the row shows only while the key is held.
+    if (send >= 2 || (!stock_page && !held[send])) return;
+    const bool used = positions[send].slot.effect != fx_chain::empty;
+    fx_chain::marks::draw(frame, positions[send].shown, 1u | used << 1, fx_chain::positions);
 }
-bool fx_chain_second(u32 send) { return send < 2 && position(send).shown; }
-u32 fx_chain_engine(u32 send) { return fx_chain::choices[position(send).slot.effect].engine(); }
-i32 fx_chain_value(u32 send, u32 slot) { return position(send).slot.values[slot & 7]; }
+bool fx_chain_second(u32 send) { return send < 2 && positions[send].shown; }
+u32 fx_chain_engine(u32 send) { return positions[send].slot.effect; }
+i32 fx_chain_value(u32 send, u32 slot) { return positions[send].slot.values[slot & 7]; }
 void fx_chain_edit(u32 send, u32 slot, i32 value) {
-    Position& p = position(send);
+    Position& p = positions[send];
     p.slot.values[slot & 7] = value < 0 ? 0 : value;
     p.unsent = true;
+}
+void fx_chain_load(u32 send, u32 effect, const i32* values) {
+    if (send >= 2 || effect >= fx_chain::effect_limit) return;
+    Choice& choice = choices[send];
+    choice.count = choice.count + 1;
+    ordered();
+    choice.effect = effect;
+    for (u32 i = 0; i < 8; ++i) choice.values[i] = values[i] < 0 ? 0 : values[i];
+    ordered();
+    choice.count = choice.count + 1;
 }
 
 namespace opxy { namespace experimental { namespace fx_chain {
 void send_key(u32 send, bool pressed) { if (send < 2) held[send] = pressed; }
 void update() {
     for (u32 send = 0; send < 2; ++send) {
-        Position& p = position(send);
+        Position& p = positions[send];
+        take(p, choices[send]);
         if (!p.unsent) continue;
         p.unsent = false;
         ::fx_chain::publish(fx_chain_send_word, send, p.slot, ++sequence);
@@ -83,7 +105,7 @@ void update() {
 }
 void clear_tails() {
     for (u32 send = 0; send < 2; ++send) {
-        Position& p = position(send);
+        Position& p = positions[send];
         p.slot.epoch = (p.slot.epoch + 1) & 255;
         p.unsent = true;
     }

@@ -1,5 +1,5 @@
-// The FX page's picture of its send, at the bottom centre: I, one square a position, O, joined by dotted lines. It is
-// drawn into the frame the display task has just finished, so an effect's own screen carries it too.
+// The FX page's picture of its send, at the top left, beside the header: I, one square a position, O, joined by dotted
+// lines. It is drawn into the frame the display task has just finished.
 #pragma once
 #include <opxy/types.hpp>
 
@@ -7,8 +7,8 @@ namespace fx_chain { namespace marks {
 /// RGB565 pixels in columns stored right to left, each 256 pixels from the top; 480 x 220 are the page.
 typedef unsigned short Pixel;
 const opxy::u32 width = 480, height = 220, column = 256;
-const opxy::u32 square = 14, letter = 10, wire = 26;     ///< Widths; the row is as high as a square.
-const opxy::u32 top = 198, border = 3;
+const opxy::u32 square = 14, letter = 10, wire = 18;     ///< Widths; the row is as high as a square.
+const opxy::u32 left = 10, top = 33, border = 3;         ///< Level with the header's FX box, which starts at x = 180.
 const Pixel black = 0, grey = 0x7bef, white = 0xffff;
 
 inline void box(Pixel* frame, opxy::u32 x, opxy::u32 y, opxy::u32 w, opxy::u32 h, Pixel color) {
@@ -19,7 +19,7 @@ inline void box(Pixel* frame, opxy::u32 x, opxy::u32 y, opxy::u32 w, opxy::u32 h
 }
 /// Three dots, evenly spaced between two neighbours.
 inline void dots(Pixel* frame, opxy::u32 x) {
-    for (opxy::u32 i = 1; i <= 3; ++i) box(frame, x + 6 * i, top + 6, 2, 2, grey);
+    for (opxy::u32 i = 1; i <= 3; ++i) box(frame, x + 4 * i, top + 6, 2, 2, grey);
 }
 inline opxy::u32 row_width(opxy::u32 count) { return 2 * letter + count * square + (count + 1) * wire; }
 
@@ -27,7 +27,7 @@ inline opxy::u32 row_width(opxy::u32 count) { return 2 * letter + count * square
 /// @param used Bit n is set when position n holds an effect: its square is filled, otherwise hollow.
 /// @param count Positions on the send, 1 to 4.
 inline void draw(Pixel* frame, opxy::u32 shown, opxy::u32 used, opxy::u32 count) {
-    opxy::u32 x = (width - row_width(count)) / 2;
+    opxy::u32 x = left;
     box(frame, x - border, top - border, row_width(count) + 2 * border, square + 2 * border, black);
     box(frame, x + 4, top, 2, square, grey);                                 // I
     box(frame, x + 1, top, 8, 2, grey);

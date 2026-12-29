@@ -9,6 +9,8 @@ using opxy::u32;
 // SendFx.cpp, as send_fx.diff extends it.
 extern "C" u32 fx_chain_send(const void* object) __asm__("fx_chain_send");
 extern "C" bool fx_chain_stale(u32 send) __asm__("fx_chain_stale");
+/// An effect's factory from stock's table, or null for a number this build has no effect for.
+extern "C" void* (*fx_chain_factory(u32 effect))(void*) __asm__("fx_chain_factory");
 extern "C" u32 fx_chain_start(u32 send, void* object) __asm__("fx_chain_start");
 extern "C" u32 fx_chain_hold(u32 send, u32 first) __asm__("fx_chain_hold");
 extern "C" bool fx_chain_take(u32 id, i32 value) __asm__("fx_chain_take");
@@ -48,10 +50,11 @@ void build(u32 send, Second& second) {
     second.now = second.next;
     second.object = nullptr;
     second.hold = 0;
-    if (!fx_chain::choices[second.now.effect].factory) return;
+    void* (*const factory)(void*) = fx_chain_factory(second.now.effect);
+    if (!factory) return;
     u32* const words = reinterpret_cast<u32*>(second.storage);
     for (u32 i = 0; i < kObjectBytes / 4; ++i) words[i] = 0;
-    second.object = fx_chain::choices[second.now.effect].factory(second.storage);
+    second.object = factory(second.storage);
     second.hold = fx_chain_start(send, second.object);
 }
 bool changing(const Second& second) {
@@ -67,7 +70,7 @@ bool fx_chain_take(u32 id, i32 value) { return mailbox.receive(id, value); }
 u32 fx_chain_hold(u32 send, u32 first) {
     Second& second = seconds[send];
     if (!second.ready) {
-        second.now = second.next = fx_chain::initial_slot(send);
+        second.now = second.next = fx_chain::initial_slot();
         second.ready = true;
     }
     if (mailbox.read(send, second.next) && !changing(second)) second.now = second.next;

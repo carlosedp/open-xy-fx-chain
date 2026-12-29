@@ -13,7 +13,7 @@
  
  extern "C" {
  /// @brief Route an encoder click to its alternate parameter or page.
-@@ -233,6 +239,38 @@
+@@ -233,6 +239,40 @@
          unstored[track - kSendTracks] = m != nullptr;
      }
      return m;
@@ -23,7 +23,9 @@
 +Track seconds[2];
 +/// @brief Whether the track is a send whose page shows its second effect.
 +bool second_shown(u32 track) { return track - kSendTracks < 2 && fx_chain_second(track - kSendTracks); }
-+/// @brief The second effect and its selection, or null for an empty slot.
++/// @brief The number of an empty second slot (Link.hpp).
++const u32 kEmpty = 33;
++/// @brief The second effect and its selection, or null for an empty slot and for stock's own effects.
 +const SynthControls* second_effect(u32 track, Track*& t) {
 +    const u32 engine = fx_chain_engine(track - kSendTracks);
 +    t = &seconds[track - kSendTracks];
@@ -31,16 +33,16 @@
 +        t->engine = engine;
 +        for (u32 i = 0; i < opxy::page_controls; ++i) t->slots[i] = static_cast<u8>(i);
 +    }
-+    return engine ? owned(engine, true) : nullptr;
++    return engine != kEmpty ? owned(engine, true) : nullptr;
 +}
 +/// @brief A turn on the second effect's page: a choice per detent, or stock's continuous step, a tenth with Shift.
 +void second_turn(u32 track, u32 index, const opxy::i32* event) {
 +    Track* t;
 +    const SynthControls* m = second_effect(track, t);
-+    if (!m || !event) return;
++    if (t->engine == kEmpty || !event) return;
 +    const u32 send = track - kSendTracks, slot = t->slots[index];
 +    const opxy::i32 value = fx_chain_value(send, slot);
-+    if (const opxy::i32 count = m->steps[slot]) {
++    if (const opxy::i32 count = m ? m->steps[slot] : 0) {
 +        const opxy::i32 bucket = 0x7fffffff / count;
 +        opxy::i32 choice = value / bucket + (event[1] > 0) - (event[1] < 0);
 +        choice = choice < 0 ? 0 : choice >= count ? count - 1 : choice;
@@ -52,7 +54,7 @@
  }
  
  // A send track's current value of a control: stock's editor reads and writes
-@@ -486,7 +524,8 @@
+@@ -486,7 +526,8 @@
              const u32 next = m->next[t->slots[i]];
              if (next < opxy::parameter_slots) t->slots[i] = static_cast<u8>(next);
          }
@@ -62,7 +64,7 @@
          // An owned effect's send page: the click selects the position's next
          // parameter, or every position's on a paged effect.
          for (u32 i = 0; i < opxy::page_controls; ++i) {
-@@ -666,6 +705,10 @@
+@@ -666,6 +707,10 @@
  /// @param event Incoming event borrowed until return.
  /// @return Whether the gesture was handled by this path.
  u32 sdk_effect_turn(u32 project, u32 track, u32 index, u32 event) {
@@ -73,7 +75,7 @@
      Track* t;
      const SynthControls* m = nullptr;
      if (index < opxy::page_controls) m = aux_engine(track) ? machine(track, t) : send_effect(track, t);
-@@ -717,6 +760,33 @@
+@@ -717,6 +762,34 @@
  opxy::i32 shown_words[opxy::parameter_slots];
  /// Mapping between displayed positions and parameter slots.
  ShownVector shown_vector;
@@ -84,10 +86,11 @@
 +    Track* t;
 +    const SynthControls* m = second_effect(track, t);
 +    caption[0] = 0;
-+    if (m) {
++    const bool used = t->engine != kEmpty;
++    if (used) {
 +        const u32 slot = t->slots[index];
 +        const opxy::i32 value = fx_chain_value(track - kSendTracks, slot);
-+        if (!m->format(slot, value, caption)) {
++        if (!m || !m->format(slot, value, caption)) {
 +            const u32 n = (static_cast<u32>(value) >> 8) * 100 >> 23;
 +            caption[0] = static_cast<char>('0' + n / 10 % 10);
 +            caption[1] = static_cast<char>('0' + n % 10);
@@ -98,7 +101,7 @@
 +    if (index) return 0;
 +    for (u32 i = 0; i < opxy::page_controls; ++i)
 +        shown_words[i] = shown_words[i + opxy::page_controls] =
-+            m ? fx_chain_value(track - kSendTracks, t->slots[i]) : 0;
++            used ? fx_chain_value(track - kSendTracks, t->slots[i]) : 0;
 +    shown_vector.allocator = 0;
 +    shown_vector.begin = static_cast<u32>(reinterpret_cast<Address>(shown_words));
 +    shown_vector.end = shown_vector.capacity = shown_vector.begin + sizeof(shown_words);
@@ -107,7 +110,7 @@
  }
  /// @brief Format the currently shown effect value for the stock header.
  /// @param widget Stock display object bound to this page.
-@@ -728,6 +798,7 @@
+@@ -728,6 +801,7 @@
      static char caption[16];
      Track* t;
      const u32 track = selected_track();
@@ -115,14 +118,35 @@
      const SynthControls* m = index < opxy::page_controls ? send_effect(track, t) : nullptr;
      // While Shift is held, the shift row's choices, in the captions and the bars.
      const bool row = m && m->shift && shift_held();
-@@ -787,6 +858,10 @@
+@@ -787,6 +861,10 @@
  /// @return Text associated with the selected entry.
  const char* sdk_fx_title(u32 effect, u32 index) {
      Track* t;
 +    if (index < opxy::page_controls && second_shown(selected_track())) {
-+        const SynthControls* second = second_effect(selected_track(), t);
-+        return second ? stock<const char*(u32, u32)>(OPXY_STOCK(8d506c90))(second->engine(), t->slots[index]) : "";
++        second_effect(selected_track(), t);
++        return t->engine != kEmpty ? stock<const char*(u32, u32)>(OPXY_STOCK(8d506c90))(t->engine, t->slots[index]) : "";
 +    }
      const SynthControls* m = index < opxy::page_controls ? send_effect(selected_track(), t) : nullptr;
      if (m && m->engine() == effect && m->shift && shift_held()) return index < m->shift ? m->shift_titles[index] : "";
      if (m && m->engine() == effect) index = t->slots[index];
+@@ -799,13 +877,16 @@
+ /// @return False if `!m` or a subsequent check fails.
+ bool sdk_send_view(u32 track, SendView* view) {
+     Track* t;
+-    const SynthControls* m = send_effect(track, t);
++    // fx_chain: a second effect's own screen. It has no shift row yet.
++    const bool second = second_shown(track);
++    const SynthControls* m = second ? second_effect(track, t) : send_effect(track, t);
+     if (!m) return false;
+-    for (u32 slot = 0; slot < opxy::parameter_slots; ++slot) view->slots[slot] = shown_value(track, slot);
++    for (u32 slot = 0; slot < opxy::parameter_slots; ++slot)
++        view->slots[slot] = second ? fx_chain_value(track - kSendTracks, slot) : shown_value(track, slot);
+     u32 fields[shift_row::kControls] = {};
+-    if (m->shift) shift_row::decode(current_value(track, shift_row::kWord), m->shift_choices, m->shift, fields);
++    if (m->shift && !second) shift_row::decode(current_value(track, shift_row::kWord), m->shift_choices, m->shift, fields);
+     for (u32 i = 0; i < shift_row::kControls; ++i) view->choices[i] = static_cast<u8>(fields[i]);
+-    view->shift = m->shift && shift_held();
++    view->shift = m->shift && !second && shift_held();
+     for (u32 i = 0; i < opxy::page_controls; ++i) {
+         const u32 slot = t->slots[i];
+         char* text = view->texts[i];

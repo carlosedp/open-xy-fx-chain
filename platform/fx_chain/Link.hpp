@@ -1,27 +1,28 @@
 // The control link: one send's second effect and its settings, from the controller to the audio processor, as ten
 // of stock's global parameter messages (8d4dc84c). Stock uses IDs 0-3 and the SDK 128-160 and 200-230.
 #pragma once
-#include "Choices.hpp"
+#include <opxy/types.hpp>
 
 namespace fx_chain {
 using opxy::i32;
 using opxy::u32;
+/// Effect numbers are stock's, below its table's limit. No effect ever has 33, stock's "none"; 0 is the delay.
+const u32 effect_limit = 63, empty = 33;
+/// Effects in series on a send, stock's first one included.
+const u32 positions = 2;
 const u32 first_id = 240, commit_id = first_id + 9;
 
 struct Slot {
-    u32 effect;  ///< Index in choices.
+    u32 effect;  ///< Its number, or empty.
     u32 epoch;   ///< Changes when the effect must start afresh.
     i32 values[8];
 };
-inline Slot initial_slot(u32 send) {
-    Slot slot = {initial[send], 0, {}};
-    for (u32 i = 0; i < 8; ++i) slot.values[i] = choices[slot.effect].parameters[i];
-    return slot;
-}
+/// What both second slots hold at start-up, on both processors.
+constexpr Slot initial_slot() { return {empty, 0, {}}; }
 
 /// @brief Sends a slot: a header, its eight settings, and the header again to commit it.
 template <class Send> void publish(Send send_word, u32 send, const Slot& slot, u32 sequence) {
-    const i32 header = static_cast<i32>(send | (slot.effect & 31) << 1 | (slot.epoch & 255) << 6 | (sequence & 0xffff) << 14);
+    const i32 header = static_cast<i32>(send | (slot.effect & 63) << 1 | (slot.epoch & 255) << 7 | (sequence & 0xffff) << 15);
     send_word(first_id, header);
     for (u32 i = 0; i < 8; ++i) send_word(first_id + 1 + i, slot.values[i]);
     send_word(commit_id, header);
@@ -36,8 +37,8 @@ public:
         if (id == first_id) {
             const u32 word = static_cast<u32>(value);
             header = value, mask = 0;
-            staged.effect = word >> 1 & 31, staged.epoch = word >> 6 & 255;
-            staging = value >= 0 && staged.effect < choice_count;
+            staged.effect = word >> 1 & 63, staged.epoch = word >> 7 & 255;
+            staging = value >= 0 && staged.effect < effect_limit;
         } else if (id < commit_id) {
             if (value < 0) staging = false;
             staged.values[id - first_id - 1] = value;

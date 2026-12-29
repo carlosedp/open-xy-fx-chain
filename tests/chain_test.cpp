@@ -26,9 +26,12 @@ static void* make(void* storage, const void* const* table, i32 gain) {
     s->vtable = table, s->gain = gain;
     return s;
 }
-void* pingpong_fx_factory(void* s) { ++built[0]; return make(s, Table<3>::methods, 2); }
-void* halo_fx_factory(void* s) { ++built[1]; return make(s, Table<7>::methods, 3); }
-extern "C" const char pingpong_fx_id[1] = {}, halo_fx_id[1] = {};
+static void* small_factory(void* s) { ++built[0]; return make(s, Table<3>::methods, 2); }
+static void* other_factory(void* s) { ++built[1]; return make(s, Table<7>::methods, 3); }
+using Factory = void* (*)(void*);
+void* (*fx_chain_factory(u32 effect))(void*) {
+    return effect == 0 ? Factory(small_factory) : effect == 62 ? Factory(other_factory) : nullptr;  // 0 is stock's delay
+}
 
 static void first_process(void*, i32* l, i32* r, const i32*) { for (u32 i = 0; i < block_frames; ++i) l[i] += 1, r[i] += 1; }
 static const void* const first_table[8] = {nullptr, nullptr, nullptr, nullptr, reinterpret_cast<const void*>(&first_process)};
@@ -49,7 +52,22 @@ static i32 block(u32 which, i32 in) {
     if (!fading) for (u32 i = 1; i < block_frames; ++i) CHECK(l[i] == l[0] && r[i] == l[0]);
     return l[0];
 }
+/// Gives a send's second slot an effect and lets the change finish, in silence.
+static void put(u32 send, const fx_chain::Slot& slot) {
+    fx_chain::publish([](u32 id, i32 v) { CHECK(fx_chain_take(id, v)); }, send, slot, 9);
+    fading = true;
+    for (u32 i = 0; i < 20; ++i) block(send, 0);
+    fading = false;
+}
 int main() {
+    CHECK(block(0, 10) == 11 && block(1, 10) == 11 && !starts);  // both second slots start empty
+    CHECK(fx_chain_hold(0, 50) == 50);
+    fx_chain::Slot first = {0, 0, {}}, second = {62, 0, {}};
+    first.values[3] = second.values[7] = q31::maximum;
+    put(0, first), put(1, second);
+    for (auto& f : firsts) f.vtable = first_table;
+    block(0, 0), block(1, 0);
+    reinterpret_cast<Small*>(seconds[0].storage)->last = reinterpret_cast<Small*>(seconds[1].storage)->last = 0;
     CHECK(block(0, 10) == 11);                       // first effect at full level, nothing from the second yet
     CHECK(block(0, 0) == 1 + 11 * 2);                // then its result on top
     CHECK(block(1, 20) == 21 && block(1, 0) == 1 + 21 * 3);  // the other send has its own effect and state
@@ -71,7 +89,7 @@ int main() {
     const auto record = [&](u32 id, i32 v) { ids[count] = id, words[count++] = v; };
     const auto deliver = [&](u32 skip) { for (u32 i = 0; i < 10; ++i) if (i != skip) CHECK(fx_chain_take(ids[i], words[i])); };
     CHECK(!fx_chain_take(3, 5) && !fx_chain_take(230, 5) && !fx_chain_take(250, 5));
-    fx_chain::Slot want = {2, 0, {}};
+    fx_chain::Slot want = {62, 0, {}};
     want.values[7] = q31::maximum;                   // the second stand-in's Dry
     fx_chain::publish(record, 0, want, 1);
     CHECK(count == 10);
@@ -96,7 +114,7 @@ int main() {
     fx_chain::publish(record, 0, want, 3); deliver(10);
     fading = true; for (u32 i = 0; i < 20; ++i) block(0, 0); fading = false;
     CHECK(built[1] == before + 2);
-    want.effect = 0, count = 0;                      // empty: the first effect alone
+    want.effect = fx_chain::empty, count = 0;        // empty: the first effect alone
     fx_chain::publish(record, 0, want, 4); deliver(10);
     fading = true; for (u32 i = 0; i < 20; ++i) block(0, 0); fading = false;
     CHECK(block(0, 7) == 8 && fx_chain_hold(0, 50) == 50);

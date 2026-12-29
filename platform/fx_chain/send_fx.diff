@@ -19,7 +19,7 @@
      if (hold == platform::send_bus::endless) {
          // An effect with an unbounded tail never idles: no scan can change that, so
          // none runs. Its count stays 0 and an idle send wakes, as below. The count
-@@ -289,3 +292,112 @@
+@@ -289,3 +292,184 @@
      stock<Publish>(kPublish)(kInputMeter + index, 0);
      stock<Publish>(kPublish)(kInputMeter + 2 + index, 0);
  }
@@ -39,6 +39,15 @@
 +extern "C" bool fx_chain_stale(u32 send) __asm__("fx_chain_stale");
 +extern "C" u32 fx_chain_start(u32 send, void* object) __asm__("fx_chain_start");
 +extern "C" u32 fx_chain_reset(u32 a, u32 b, u32 c) __asm__("fx_chain_reset");
++/// The effect table, 63 records of 48 bytes: the factory first.
++extern "C" const char __stock_effect_records[] __asm__("__stock_effect_records");
++typedef void* Factory(void*);
++extern "C" Factory* fx_chain_factory(u32 effect) __asm__("fx_chain_factory");
++
++/// @brief An effect's factory, stock's or a machine's, or null for a number without one.
++Factory* fx_chain_factory(u32 effect) {
++    return effect < 63 ? *reinterpret_cast<Factory* const*>(__stock_effect_records + effect * 48) : nullptr;
++}
 +
 +/// @brief The send (0 or 1) whose first effect is object, or 2 for any other object.
 +u32 fx_chain_send(const void* object) {
@@ -54,16 +63,17 @@
 +}
 +/// @brief Runs a second effect's init as the send's own, with the upper half of the send's scratch region as its
 +/// buffer. The first effect's record in sdk_send_bus is kept.
-+/// @return The hold the init declared.
++/// @return The hold the init declared, or the SDK's for one that declares none, as stock's effects.
 +u32 fx_chain_start(u32 send, void* object) {
 +    volatile u32* const region = at<volatile u32>(kScratch + (send ? 0 : 4));
 +    platform::send_bus::Slot& bus = sdk_send_bus[send];
 +    const u32 base = *region, hold = bus.hold;
 +    const void* const vtable = bus.vtable;
++    bus.vtable = nullptr;
 +    *region = base + kUpperHalf;
 +    (*static_cast<void (* const* const*)(void*, u32)>(object))[5](object, kFirstSend + send);
 +    *region = base;
-+    const u32 own = bus.hold;
++    const u32 own = bus.vtable ? bus.hold : platform::send_bus::stock_hold;
 +    bus.vtable = nullptr;
 +    bus.hold = hold;
 +    bus.vtable = vtable;
@@ -82,7 +92,6 @@
 +}
 +extern "C" void fx_chain_send_word(u32 id, i32 value) __asm__("fx_chain_send_word");
 +extern "C" u32 fx_chain_selected() __asm__("fx_chain_selected");
-+extern "C" void fx_chain_popup(const char* text) __asm__("fx_chain_popup");
 +
 +/// @brief Controller: sends one global parameter message to the audio processor.
 +void fx_chain_send_word(u32 id, i32 value) { stock<void(u32, i32)>(OPXY_STOCK(8d4dc84c))(id, value); }
@@ -90,10 +99,6 @@
 +u32 fx_chain_selected() {
 +    const u32 send = *at<const volatile unsigned char>(kChainSelected) - kFirstSend;
 +    return send < kSends ? send : kSends;
-+}
-+/// @brief Controller: stock's short popup. The text must stay in place while it shows.
-+void fx_chain_popup(const char* text) {
-+    stock<void(const char*, u32, u32, u32)>(OPXY_STOCK(8d549168))(text, 1, 0, 0x3f000000u);
 +}
 +
 +// fx_chain: turn.s, inside stock's note of a moved encoder (8d51f1fc).
@@ -111,8 +116,74 @@
 +    if (*return_address == kTurnNoted && fx_chain_turn(encoder, event)) *return_address = kTurnDone;
 +}
 +
++// fx_chain: stock's effect list and header, for a send whose page shows its second effect (control.cpp). Controller.
++extern "C" bool fx_chain_second(u32 send) __asm__("fx_chain_second");
++extern "C" u32 fx_chain_engine(u32 send) __asm__("fx_chain_engine");
++extern "C" void fx_chain_load(u32 send, u32 effect, const i32* values) __asm__("fx_chain_load");
++extern "C" bool fx_chain_choose(u32 track, u32 effect, u32 caller) __asm__("fx_chain_choose");
++extern "C" u32 fx_chain_listed(u32 first) __asm__("fx_chain_listed");
++extern "C" u32 fx_chain_page(u32 first) __asm__("fx_chain_page");
++extern "C" const char* fx_chain_name(u32 track) __asm__("fx_chain_name");
++namespace {
++/// Link.hpp's number for an empty slot, and stock's FX page.
++const u32 kChainEmpty = 33, kChainPage = 21;
++/// Where the list's deferred load (8c090018) called from.
++OPXY_STOCK_AT(kListLoads, 8c090036);
++
++/// @brief An effect's default settings from the content catalog, read as stock's load 8d4e208c reads them.
++bool catalog_defaults(u32 effect, i32 (&values)[8]) {
++    const auto release = [](void* json) { stock<void(void*)>(OPXY_STOCK(8c053fc0))(json); };
++    u32 entry[4] = {}, list_words[4] = {};
++    stock<void(void*, u32)>(OPXY_STOCK(8c0555c0))(entry, 0);
++    const bool found = stock<u32(u32, const char*, u32, void*)>(OPXY_STOCK(8d4e132c))(1, "fx_types", effect, entry) != 0;
++    if (found) {
++        void* const list = stock<void*(void*, const char*)>(OPXY_STOCK(8c05589c))(entry, "default_params");
++        stock<void(void*, void*)>(OPXY_STOCK(8c055178))(list_words, list);
++        for (u32 i = 0; i < 8; ++i)
++            values[i] = static_cast<i32>(stock<u32(void*)>(OPXY_STOCK(8c054310))(
++                                             stock<void*(void*, u32)>(OPXY_STOCK(8c05566c))(list_words, i)) << 16);
++        release(list_words);
++    }
++    release(entry);
++    return found;
++}
++const u32 kNoSecond = ~0u;
++/// @brief The second effect the selected send's page shows, or kNoSecond when it shows the first.
++u32 shown_second() {
++    const u32 send = fx_chain_selected();
++    return send < kSends && fx_chain_second(send) ? fx_chain_engine(send) : kNoSecond;
++}
++}
++
++/// @brief Takes a choice from the list for the second slot, leaving stock's effect alone.
++/// @param caller Where stock's load returns to; only the list's is taken.
++bool fx_chain_choose(u32 track, u32 effect, u32 caller) {
++    const u32 send = track - kFirstSend;
++    if (caller != kListLoads || send >= kSends || !fx_chain_second(send)) return false;
++    i32 values[8];
++    if (catalog_defaults(effect, values)) fx_chain_load(send, effect, values);
++    return true;
++}
++/// @brief The effect the opening list starts at.
++u32 fx_chain_listed(u32 first) {
++    const u32 second = shown_second();
++    return second == kNoSecond || second == kChainEmpty ? first : second;
++}
++/// @brief In place of stock's page of an effect, for the selected track.
++u32 fx_chain_page(u32 first) {
++    const u32 second = shown_second();
++    if (second == kChainEmpty) return kChainPage;
++    return stock<u32(u32)>(OPXY_STOCK(8d505274))(second == kNoSecond ? first : second);
++}
++/// @brief In place of stock's name of a send's effect in the FX page's header.
++const char* fx_chain_name(u32 track) {
++    const u32 second = shown_second();
++    if (second == kNoSecond) return stock<const char*(u32)>(OPXY_STOCK(8d53b53a))(track);
++    return second == kChainEmpty ? "empty" : stock<const char*(u32)>(OPXY_STOCK(8d5b7810))(second);
++}
++
 +// fx_chain: the end of the display task's page loop, 8d5214d8.
-+extern "C" void fx_chain_draw(unsigned short* frame, u32 send) __asm__("fx_chain_draw");
++extern "C" void fx_chain_draw(unsigned short* frame, u32 send, bool stock_page) __asm__("fx_chain_draw");
 +extern "C" void fx_chain_frame(u32 argument) __asm__("fx_chain_frame");
 +namespace {
 +/// The word that names the aux controller's tab: 0 is a send's FX page.
@@ -130,5 +201,6 @@
 +    const u32 send = fx_chain_selected(), frame = read(kChainDrawing);
 +    if (send >= kSends || read(kChainScreen) != 1 || read(kChainTab) != 0) return;
 +    if (!frame || (frame != read(kChainFrames) && frame != read(kChainFrames + 4))) return;
-+    fx_chain_draw(at<unsigned short>(frame), send);
++    const u32 first = stock<u32(u32)>(OPXY_STOCK(8d58781c))(kFirstSend + send);
++    fx_chain_draw(at<unsigned short>(frame), send, fx_chain_page(first) == kChainPage);
 +}

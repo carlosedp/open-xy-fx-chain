@@ -22,6 +22,10 @@
     {
       "source": "turn.s",
       "role": "gui"
+    },
+    {
+      "source": "list.s",
+      "role": "gui"
     }
   ],
   "hooks": [
@@ -59,6 +63,34 @@
       "kind": "call",
       "to": "fx_chain_frame",
       "reason": "the last call of the display task's page loop: every page is in the frame, so the FX page's row of positions goes on top"
+    },
+    {
+      "at": "0x8d4e2092",
+      "expect": "7260866f",
+      "kind": "call",
+      "to": "fx_chain_choose_hook",
+      "reason": "R2 = 14; SP += -16; in stock's load of a send effect: a choice from the effect list goes to the second slot while the page shows it"
+    },
+    {
+      "at": "0x8d587824",
+      "expect": "083288a1",
+      "kind": "call",
+      "to": "fx_chain_listed_hook",
+      "reason": "P1 = R0; R0 = [P1 + 24]; in stock's read of a track's effect: the opening effect list starts at the second effect"
+    },
+    {
+      "at": "0x8d527d64",
+      "expect": "fee388ea",
+      "kind": "call",
+      "to": "fx_chain_page",
+      "reason": "the call that finds an effect's page: a second effect's own screen"
+    },
+    {
+      "at": "0x8d53b83e",
+      "expect": "ffe37efe",
+      "kind": "call",
+      "to": "fx_chain_name",
+      "reason": "the call that names the effect in the FX page's header"
     }
   ],
   "patches": [

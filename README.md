@@ -1,14 +1,14 @@
 # FX chain prototype
 
-An opt-in Open-XY extension that runs a second effect after the one each FX send holds:
-at start-up FX I's effect into Ping Pong and FX II's into Halo. `platform/fx_chain/Choices.hpp` lists the effects a
-build offers. Nothing is stored in projects yet.
+An opt-in Open-XY extension that runs a second effect after the one each FX send holds. It is chosen from stock's own
+effect list, so it can be a stock effect or any effect machine in the build. Both second slots start empty, and nothing
+is stored in projects yet.
 
 ## How it works
 
 - `hook.s` replaces stock's effect call at `8d50f6c8` in the send call `8d50f594`.
 - `chain.cpp` makes that call, then runs the send's second effect and adds the first one's output back at the
-  second one's Dry. The second effect is the object the SDK already generates for any effect machine.
+  second one's Dry. The second effect comes from the factory in stock's effect table, as a first one does.
 - `send_fx.diff` extends `SendFx.cpp`: a second effect gets the upper 512 KiB of its send's scratch region, it is
   restarted by an engine reset but not by a new first effect, so its tail rings on through the change, and the send idles only after both tails.
   Stock's three scratch requests are 352,800, 237,864 and 2 x 32,768 bytes, so none reaches the upper half.
@@ -19,9 +19,12 @@ build offers. Nothing is stored in projects yet.
 - `turn.s` takes an encoder turn before any page sees it. Its site, `8d51f204`, is in stock's note of a moved encoder.
   A turn the gesture takes returns to the end of the encoder dispatcher `8c0b5c0c`.
 - `synth_controls.diff` lets the FX page show and edit the second effect, with the SDK's own titles, captions and steps.
-- `Marks.hpp` draws the send at the bottom of the FX page: `I`, one square per position and `O`, joined by dots. The
+- `list.s`, with `send_fx.diff`, makes stock's effect list and page work on the second slot while the page shows it. A
+  choice from the list goes to the slot with the effect's defaults from the content catalog (`8d4e2092`), the list opens
+  at the slot's effect (`8d587824`), and the page (`8d527d64`) and header name (`8d53b83e`) are the slot's.
+- `Marks.hpp` draws the send at the top left of the FX page: `I`, one square per position and `O`, joined by dots. The
   square shown is white; an empty position is hollow. It draws into the finished frame, after the display task's page
-  loop (`8d5214d8`).
+  loop (`8d5214d8`). On a machine's own screen it shows only while the FX key is held.
 - `control.cpp` keeps what the controller knows of both second effects. Edits between two controller updates go out as
   one group of messages. `extension.cpp` reports the FX track keys and project changes. A change of project clears
   both tails.
@@ -30,24 +33,23 @@ build offers. Nothing is stored in projects yet.
 
 On an FX track, hold its key (7 for FX I, 8 for FX II) and turn:
 
-- encoder 1: which position the page shows, `1/2` (stock's effect) or `2/2` (the second one)
-- encoder 3: the second effect, from the list in `Choices.hpp`; this also shows `2/2`
+- encoder 1: which position the page shows, the first (left) or the second (right)
+- encoder 3: left empties the second position, right puts its effect back
 - encoders 2 and 4: nothing yet
 
-Release the key. While `2/2` is shown, the four encoders edit the second effect, Shift turns finely and a click reaches
-controls 5 to 8, as for any effect.
+Release the key. While the second position is shown, Shift + FX key loads into it, the four encoders edit it, Shift
+turns finely and a click reaches controls 5 to 8, as for any effect.
 
-Limits: second effects must be SDK effects without a shift row, audio snapshots or the `l2_data` capability. A send
-with no first effect does not run its second one. The second effect has no step locks or LFOs. A first effect that draws
-its own screen keeps drawing itself while `2/2` is shown. The row is drawn over
-whatever a page or popup has at the bottom centre.
+Limits: a second effect must not use a shift row, audio snapshots or the `l2_data` capability; nothing stops the list
+from offering one that does. A send with no first effect does not run its second one. The second effect has no step
+locks or LFOs.
 
 ## Build and test
 
 From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
-    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-009-dev
+    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-010-dev
 
 `python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
 
@@ -83,11 +85,15 @@ new first effect and stop on a project load.
 `fx-chain-008-dev` on the device: a first version of the row, with a `1/2` mark at the top left, worked on both sends.
 The mark is gone because the squares already say it.
 
+`fx-chain-009-dev` on the device: the row at the bottom centre was fine. It moved because a machine's screen may use that area.
+
 ## Device check for this version
 
-`fx-chain-009-dev` has passed host tests only.
+`fx-chain-010-dev` has passed host tests only.
 
-1. FX I and FX II pages: `I`, two squares and `O` at the bottom, which follow the gesture at once.
-2. Second effect set to empty: its square turns hollow.
-3. A first effect that draws its own screen shows the row too, and nothing useful is covered.
-4. No row on the other FX tabs, instrument tracks, the preset browser, menus or the mixer, and no flicker.
+1. Second position shown, Shift + FX key: a choice loads there, the first effect stays, and the list opens at it.
+2. First position shown: the list loads the first effect, as in stock.
+3. The header, titles, values and screen are those of the position shown, for stock effects and machines.
+4. Every stock effect in the second position: sound, all four settings, no freeze. Both sends, silent and playing.
+5. Encoder 3: left empties the position, right brings the same effect and settings back.
+6. The row at the top left clears the header, and shows on a machine's own screen only while the key is held.

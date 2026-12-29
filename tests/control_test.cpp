@@ -2,19 +2,13 @@
 #include "../platform/fx_chain/control.cpp"
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
-extern "C" const char pingpong_fx_id[1] = {}, halo_fx_id[1] = {};
-void* pingpong_fx_factory(void*) { return nullptr; }
-void* halo_fx_factory(void*) { return nullptr; }
 static u32 selected = 0, sent = 0;
-static const char* popup = "";
 struct None { void operator()() const {} };
 static fx_chain::Mailbox<None> mailbox;
 void fx_chain_send_word(u32 id, i32 value) { ++sent; CHECK(mailbox.receive(id, value)); }
 u32 fx_chain_selected() { return selected; }
-void fx_chain_popup(const char* text) { popup = text; }
 
 int main() {
     namespace link = opxy::experimental::fx_chain;
@@ -27,22 +21,33 @@ int main() {
     selected = 1; CHECK(!fx_chain_turn(0, up));                             // the other send
     selected = 0;
     CHECK(fx_chain_turn(0, still) && !fx_chain_second(0));
-    CHECK(fx_chain_turn(0, up) && fx_chain_second(0) && !fx_chain_second(1) && !std::strcmp(popup, "2/2 ping pong"));
-    CHECK(fx_chain_turn(0, down) && !fx_chain_second(0) && !std::strcmp(popup, "1/2"));
-    link::update(); CHECK(sent == 0);                                       // looking changes nothing
+    CHECK(fx_chain_turn(0, up) && fx_chain_second(0) && !fx_chain_second(1));
+    CHECK(fx_chain_turn(0, down) && !fx_chain_second(0));
     CHECK(fx_chain_turn(1, up) && fx_chain_turn(3, up) && !fx_chain_second(0));
-    // Encoder 3 picks the effect, shows it, and stops at the ends of the list.
-    CHECK(fx_chain_turn(2, up) && fx_chain_second(0) && !std::strcmp(popup, "2/2 halo"));
-    CHECK(fx_chain_turn(2, up) && !std::strcmp(popup, "2/2 halo"));
-    link::update(); CHECK(sent == 10 && mailbox.read(0, got) && got.effect == 2 && !mailbox.read(1, got));
-    CHECK(got.values[7] == 0x7fffffff && fx_chain_value(0, 0) == 858993459);
-    for (u32 i = 0; i < 3; ++i) fx_chain_turn(2, down);
-    CHECK(!std::strcmp(popup, "2/2 empty") && !fx_chain_engine(0));
-    link::update(); CHECK(sent == 20 && mailbox.read(0, got) && got.effect == 0);
-    // Several edits between updates make one group; a negative value is never sent.
+    link::update(); CHECK(sent == 0 && fx_chain_engine(0) == fx_chain::empty);  // looking changes nothing
+    // A choice from stock's list waits for the next update; the last one wins, and a negative setting is never sent.
+    i32 defaults[8] = {1, 2, 3, 4, 5, 6, 7, -8};
+    fx_chain_load(0, 62, defaults); defaults[0] = 9; fx_chain_load(0, 0, defaults);
+    fx_chain_load(2, 1, defaults); fx_chain_load(1, fx_chain::effect_limit, defaults);
+    CHECK(fx_chain_engine(0) == fx_chain::empty);
+    link::update(); link::update();
+    CHECK(sent == 10 && mailbox.read(0, got) && got.effect == 0 && !mailbox.read(1, got));
+    CHECK(got.values[0] == 9 && got.values[6] == 7 && got.values[7] == 0 && fx_chain_value(0, 1) == 2);
+    choices[1].count = 1; choices[1].effect = 5;                            // half written: left for later
+    link::update(); CHECK(sent == 10 && fx_chain_engine(1) == fx_chain::empty);
+    choices[1].count = 2; link::update(); CHECK(sent == 20 && fx_chain_engine(1) == 5);
+    // Encoder 3 empties the slot and puts the same effect back, settings included; it shows the slot too.
+    fx_chain_edit(0, 1, 77);
+    CHECK(fx_chain_turn(2, down) && fx_chain_turn(2, down) && fx_chain_second(0));
+    link::update(); CHECK(sent == 30 && mailbox.read(0, got) && got.effect == fx_chain::empty);
+    CHECK(fx_chain_turn(2, up) && fx_chain_turn(2, up));
+    link::update(); CHECK(sent == 40 && mailbox.read(0, got) && got.effect == 0 && got.values[1] == 77);
+    CHECK(fx_chain_turn(2, down));
+    // Several edits between updates make one group.
+    link::update(); sent = 0;
     fx_chain_edit(1, 2, 5); fx_chain_edit(1, 2, 9); fx_chain_edit(1, 3, -4);
     link::update(); link::update();
-    CHECK(sent == 30 && mailbox.read(1, got) && got.effect == 2 && got.values[2] == 9 && got.values[3] == 0);
+    CHECK(sent == 10 && mailbox.read(1, got) && got.effect == 5 && got.values[2] == 9 && got.values[3] == 0);
     // The row, on a grey frame: nothing outside its black box, and one square per position.
     using namespace fx_chain::marks;
     static Pixel frame[width * column];
@@ -53,7 +58,7 @@ int main() {
     };
     for (u32 count = 1; count <= 4; ++count) {
         paint(count - 1, 1, count);
-        const u32 total = row_width(count), left = (width - total) / 2;
+        const u32 total = row_width(count);
         for (u32 x = 0; x < width; ++x) for (u32 y = 0; y < column; ++y) {
             const bool row = x - (left - border) < total + 2 * border && y - (top - border) < square + 2 * border;
             CHECK((pixel(x, y) != 0x1234) == row);
@@ -66,13 +71,16 @@ int main() {
             CHECK(pixel(x - 1, top + 7) == black && pixel(x + square, top + 7) == black);  // dots stop short
         }
     }
-    fx_chain_draw(frame, 2);                                                // not a send
+    fx_chain_draw(frame, 2, true);                                                // not a send
     CHECK(fx_chain_turn(0, down));
-    fx_chain_draw(frame, 0);                                                // 1/2, second position empty
-    CHECK(pixel(213, 198) == white && pixel(220, 205) == white && pixel(253, 198) == grey && pixel(260, 205) == black);
+    fx_chain_draw(frame, 0, true);                                                // 1/2, second position empty
+    CHECK(pixel(38, 33) == white && pixel(45, 40) == white && pixel(70, 33) == grey && pixel(77, 40) == black);
+    // On a machine's own screen the row shows only while the key is held.
+    frame[(width - 1 - 38) * column + 33] = 0x1234; fx_chain_draw(frame, 0, false); CHECK(pixel(38, 33) == white);
     link::send_key(0, false);
+    frame[(width - 1 - 38) * column + 33] = 0x1234; fx_chain_draw(frame, 0, false); CHECK(pixel(38, 33) == 0x1234);
     CHECK(!fx_chain_turn(0, up));
     link::clear_tails(); link::update();
-    CHECK(sent == 50 && mailbox.read(0, got) && got.epoch == 1 && mailbox.read(1, got) && got.epoch == 1);
+    CHECK(sent == 30 && mailbox.read(0, got) && got.epoch == 1 && mailbox.read(1, got) && got.epoch == 1);
     std::puts("ok");
 }
