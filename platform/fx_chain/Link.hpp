@@ -6,6 +6,8 @@
 namespace fx_chain {
 using opxy::i32;
 using opxy::u32;
+/// The track words that hold the shift rows of a send's first and second effect; stock delivers both to the audio side.
+constexpr u32 first_row = 36, second_row = 47;
 /// Effect numbers are stock's, below its table's limit. No effect ever has 33, stock's "none"; 0 is the delay.
 const u32 effect_limit = 63, empty = 33;
 /// Effects in series on a send, stock's first one included.

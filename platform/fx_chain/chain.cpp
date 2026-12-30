@@ -12,6 +12,7 @@ extern "C" bool fx_chain_stale(u32 send) __asm__("fx_chain_stale");
 /// An effect's factory from stock's table, or null for a number this build has no effect for.
 extern "C" void* (*fx_chain_factory(u32 effect))(void*) __asm__("fx_chain_factory");
 extern "C" u32 fx_chain_start(u32 send, void* object) __asm__("fx_chain_start");
+extern "C" volatile i32* fx_chain_heard(u32 send) __asm__("fx_chain_heard");
 extern "C" u32 fx_chain_hold(u32 send, u32 first) __asm__("fx_chain_hold");
 extern "C" bool fx_chain_take(u32 id, i32 value) __asm__("fx_chain_take");
 extern "C" void fx_chain_process(void* object, i32* left, i32* right, const i32* parameters) __asm__("fx_chain_process");
@@ -103,7 +104,13 @@ void fx_chain_process(void* object, i32* left, i32* right, const i32* parameters
     fx_chain::copy(left, in_left);
     fx_chain::copy(right, in_right);
     const i32 dry = method<Dry>(second.object, 7)(second.object, own);
+    // An effect reads its shift row from the send track's word 36, which is the first effect's: this one's own word
+    // stands in for the call. A new choice for the first effect that arrives meanwhile is kept.
+    volatile i32* const words = fx_chain_heard(send);
+    const i32 first_row = words[fx_chain::first_row], own_row = words[fx_chain::second_row];
+    words[fx_chain::first_row] = own_row;
     method<Process>(second.object, 4)(second.object, left, right, own);
+    if (words[fx_chain::first_row] == own_row) words[fx_chain::first_row] = first_row;
     fx_chain::mix(in_left, left, dry);
     fx_chain::mix(in_right, right, dry);
     if (from == second.level) return;

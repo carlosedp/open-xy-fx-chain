@@ -1,11 +1,14 @@
 # FX chain prototype
 
 An opt-in Open-XY extension that runs a second effect after the one each FX send holds. It is chosen from stock's own
-effect list, so it can be a stock effect or any effect machine in the build. Both second slots are
-saved with the project.
+effect list, so it can be a stock effect or any effect machine in the build. It belongs to
+the pattern, as the first effect does.
 
-Saving needs the SDK branch `sdk/fx-chain-project-state`, which adds the `open-xy.send-chain` section to the project's
-companion file (`docs/projects.md` there). Firmware without this extension ignores the section, and a save there drops it.
+The SDK branch `sdk/fx-chain-project-state` is needed: it defines the pattern words used (`SendChain.hpp`) and keeps a
+machine's number right when a project opens in another build. Firmware without this extension leaves the words alone.
+
+It cannot be an `.xymod` file yet: the loader refuses extensions that patch the base (`docs/loadable.md` in the SDK).
+`sdk-request.md` drafts the services the base would need.
 
 ## How it works
 
@@ -29,9 +32,17 @@ companion file (`docs/projects.md` there). Firmware without this extension ignor
   square shown is white; an empty position is hollow. It draws into the finished frame, after the display task's page
   loop (`8d5214d8`). On a machine's own screen it shows only while the FX key is held.
 - `control.cpp` keeps what the controller knows of both second effects. Edits between two controller updates go out as
-  one group of messages. `extension.cpp` reports the FX track keys and project changes. At a change of
-  project both second slots become what it was saved with, or empty, and their tails stop.
+  one group of messages. `extension.cpp` reports the FX track keys and project changes. At a change of project tails stop.
+- A pattern keeps a send's second effect in words 42 to 47 of the send track's 58: its number and whether it is emptied,
+  its eight settings at 15 bits each, and its shift row. Stock never used them (0 in all 119 send patterns of 47 projects
+  examined), so it saves, copies and switches them with the pattern. Each update compares the current pattern's words with
+  the last ones seen, and takes the effect from them if they differ. Words 49 to 51 and 53 to 56 are free for a third.
+- An effect reads its shift row from word 36 of the send track, so word 47 stands in for it while the second effect runs.
+- Changing places writes the first effect as stock's list does, with its eight settings and shift row (word 36). Both
+  effects start afresh. Step locks and LFOs stay on the first position, as when another effect is loaded there.
 - turn encoder 1: which position the page shows, the first (left) or the second (right)
+- turn encoder 2: moves the effect shown, right to the second position or left to the first; the two change places with
+  their settings, and the page follows. Nothing happens while the second position is empty
 - click encoder 1, second position shown: empties it; another click puts its effect back, settings included
 
 The other encoders do nothing while the key is held.
@@ -39,7 +50,7 @@ The other encoders do nothing while the key is held.
 Release the key. While the second position is shown, Shift + FX key loads into it, the four encoders edit it, Shift
 turns finely and a click reaches controls 5 to 8, as for any effect.
 
-Limits: a second effect must not use a shift row, audio snapshots or the `l2_data` capability; nothing stops the list
+Limits: a second effect must not use audio snapshots or the `l2_data` capability; nothing stops the list
 from offering one that does. A send with no first effect does not run its second one. The second effect has no step
 locks or LFOs.
 
@@ -48,7 +59,7 @@ locks or LFOs.
 From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
-    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-012-dev
+    python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-015-dev
 
 `python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
 
@@ -96,4 +107,10 @@ on average and 94.1% at worst, no late blocks, glitches, voice cuts or tail kill
 `fx-chain-012-dev` on the device: both second effects came back after saving and opening another project, and with their
 settings after a restart.
 
-Not reported yet: an emptied position after a save, and changes left unsaved.
+Projects saved with `fx-chain-012-dev` kept one second effect a send, in the companion file. That format is gone: such a
+project opens with the second positions empty.
+
+`fx-chain-015-dev` on the device: a second effect per pattern, encoder 2 changes the two effects' places, and a
+second effect has its own shift row, shown and edited with Shift as the first one's. Switching patterns while playing,
+copying a pattern, changing places both ways, and an emptied position after a save all worked. Not tested there: the
+shift row, as no effect in the build has one, and CPU use of this build.

@@ -5,11 +5,17 @@
 using namespace opxy;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
+static volatile i32 heard[2][58];
+static i32 row_seen, new_choice;
+volatile i32* fx_chain_heard(u32 send) { return heard[send]; }
+
 // Outputs the previous block's input times its gain; each has its own Dry control, as Ping Pong (word 3) and Halo (word 7) do.
 struct Small { const void* const* vtable; i32 gain, started, last; };
 static void process(void* o, i32* l, i32* r, const i32*) {
     Small& s = *static_cast<Small*>(o);
     CHECK(s.started);
+    row_seen = heard[0][36];
+    if (new_choice) heard[0][36] = new_choice;
     const i32 in = l[0];
     for (u32 i = 0; i < block_frames; ++i) l[i] = r[i] = s.last * s.gain;
     s.last = in;
@@ -73,6 +79,10 @@ int main() {
     CHECK(block(1, 20) == 21 && block(1, 0) == 1 + 21 * 3);  // the other send has its own effect and state
     CHECK(block(2, 5) == 6);                         // an effect in neither send is left alone
     CHECK(built[0] == 1 && built[1] == 1 && starts == 2);
+    heard[0][36] = 11, heard[0][47] = 22;             // each effect has its own shift row
+    block(0, 0); CHECK(row_seen == 22 && heard[0][36] == 11);
+    new_choice = 33; block(0, 0); CHECK(heard[0][36] == 33);  // the first effect's changed meanwhile
+    new_choice = 0; block(0, 0);
     block(0, 500);
     firsts[0].vtable = other_table;                  // stock put another first effect in the slot
     CHECK(block(0, 0) == 5 + 501 * 2);               // the second one's tail rings on

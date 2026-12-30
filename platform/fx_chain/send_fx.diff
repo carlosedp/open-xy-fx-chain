@@ -19,7 +19,7 @@
      if (hold == platform::send_bus::endless) {
          // An effect with an unbounded tail never idles: no scan can change that, so
          // none runs. Its count stays 0 and an idle send wakes, as below. The count
-@@ -289,3 +292,184 @@
+@@ -289,3 +292,234 @@
      stock<Publish>(kPublish)(kInputMeter + index, 0);
      stock<Publish>(kPublish)(kInputMeter + 2 + index, 0);
  }
@@ -38,6 +38,7 @@
 +extern "C" u32 fx_chain_send(const void* object) __asm__("fx_chain_send");
 +extern "C" bool fx_chain_stale(u32 send) __asm__("fx_chain_stale");
 +extern "C" u32 fx_chain_start(u32 send, void* object) __asm__("fx_chain_start");
++extern "C" volatile i32* fx_chain_heard(u32 send) __asm__("fx_chain_heard");
 +extern "C" u32 fx_chain_reset(u32 a, u32 b, u32 c) __asm__("fx_chain_reset");
 +/// The effect table, 63 records of 48 bytes: the factory first.
 +extern "C" const char __stock_effect_records[] __asm__("__stock_effect_records");
@@ -79,6 +80,8 @@
 +    bus.vtable = vtable;
 +    return own;
 +}
++/// @brief The audio processor's copy of the send track's 58 words.
++volatile i32* fx_chain_heard(u32 send) { return at<volatile i32>(kTrackWords + (kFirstSend + send) * 0xe8); }
 +/// @brief In place of a call in stock's engine reset, just before it runs every effect's init again.
 +u32 fx_chain_reset(u32 a, u32 b, u32 c) {
 +    for (u32 send = 0; send < kSends; ++send) chain_stale[send] = true;
@@ -99,6 +102,53 @@
 +u32 fx_chain_selected() {
 +    const u32 send = *at<const volatile unsigned char>(kChainSelected) - kFirstSend;
 +    return send < kSends ? send : kSends;
++}
++
++// fx_chain: the send's part of its current pattern, for control.cpp. Controller only. A pattern is named by its
++// words, so a change of pattern between two calls cannot send half of them to another.
++extern "C" i32* fx_chain_words(u32 send) __asm__("fx_chain_words");
++extern "C" void fx_chain_store(i32* words, u32 index, i32 value) __asm__("fx_chain_store");
++extern "C" void fx_chain_play(u32 send, u32 index, i32 value) __asm__("fx_chain_play");
++extern "C" u32 fx_chain_first(const i32* words) __asm__("fx_chain_first");
++extern "C" void fx_chain_set_first(u32 send, i32* words, u32 effect) __asm__("fx_chain_set_first");
++namespace {
++/// What stock's setter of a track's live words takes as the project.
++OPXY_STOCK_AT(kChainLive, 86bd027c);
++/// A byte set when the open project changes, and four bytes on the count of changes.
++OPXY_STOCK_AT(kChainChanged, 840a052c);
++/// In a pattern's part for one track: a flags byte, the effect, and the 58 words.
++const u32 kPatternFlags = 0x14, kPatternEffect = 0x18, kPatternWords = 0x3864;
++
++/// @brief Notes a change of a pattern as stock's setters 8d5877e4 and 8d587a20 do.
++void pattern_changed(u32 pattern) {
++    *at<volatile unsigned char>(kChainChanged) = 1;
++    *at<volatile unsigned char>(pattern + kPatternFlags) &= static_cast<unsigned char>(~8u);
++    volatile u32* const count = at<volatile u32>(kChainChanged + 4);
++    *count = *count + 1;
++}
++u32 pattern_of(const i32* words) { return reinterpret_cast<u32>(words) - kPatternWords; }
++}
++
++/// @brief The pattern's 58 stored words.
++i32* fx_chain_words(u32 send) {
++    return at<i32>(stock<u32(u32)>(OPXY_STOCK(8d587708))(kFirstSend + send) + kPatternWords);
++}
++/// @brief Sets one of them. Records nothing and leaves the live word alone.
++void fx_chain_store(i32* words, u32 index, i32 value) {
++    words[index] = value;
++    pattern_changed(pattern_of(words));
++}
++/// @brief Sets a live word and sends it to the audio processor.
++void fx_chain_play(u32 send, u32 index, i32 value) {
++    stock<void(u32, u32, u32, i32)>(OPXY_STOCK(8d5acea8))(kChainLive, kFirstSend + send, index, value);
++}
++/// @brief The pattern's first effect.
++u32 fx_chain_first(const i32* words) { return *at<const volatile u32>(pattern_of(words) + kPatternEffect); }
++/// @brief Sets and starts it as the end of stock's load 8d4e208c does.
++void fx_chain_set_first(u32 send, i32* words, u32 effect) {
++    *at<volatile u32>(pattern_of(words) + kPatternEffect) = effect;
++    pattern_changed(pattern_of(words));
++    stock<void(u32, u32, u32, u32)>(OPXY_STOCK(8d4dc5c0))(kFirstSend + send, effect, 0, 7);
 +}
 +
 +// fx_chain: turn.s, inside stock's note of a moved encoder (8d51f1fc).
