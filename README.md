@@ -1,126 +1,163 @@
 # FX chain prototype
 
-An opt-in Open-XY extension that runs a second effect after the one each FX send holds. It is chosen from stock's own
-effect list, so it can be a stock effect or any effect machine in the build. It belongs to
-the pattern, as the first effect does.
+FX chain is an opt-in Open-XY extension. It runs two effects in series on each FX send. The player selects the second
+effect from the stock effect list. It can be a stock effect or an effect machine in the build. Each pattern keeps its own
+second effect, as it keeps its first effect.
 
-This is an experimental prototype, built from source with the Open-XY SDK for OS 1.2.1. It needs the SDK branch
-`sdk/fx-chain-project-state`, which is not in the SDK yet: it defines the pattern words used (`SendChain.hpp`) and keeps a
-machine's number right when a project opens in another build. Firmware without this extension leaves the words alone.
+This is an experimental prototype for OS 1.2.1. You build it from source with the Open-XY SDK. It needs the SDK branch
+`sdk/fx-chain-project-state`, which is not in the SDK yet. The branch does two things:
 
-It cannot be an `.xymod` file yet: the loader refuses extensions that patch the base (`docs/loadable.md` in the SDK).
-`sdk-request.md` drafts the services the base would need.
+- It defines the pattern words that hold the second effect (`SendChain.hpp`).
+- It corrects the effect number when a project opens in a build that numbers its machines differently.
 
-## How it works
+Firmware without this extension does not change these words.
 
-- `hook.s` replaces stock's effect call at `8d50f6c8` in the send call `8d50f594`.
-- `chain.cpp` makes that call, then runs the send's second effect and adds the first one's output back at the
-  second one's Dry. The second effect comes from the factory in stock's effect table, as a first one does.
-- `send_fx.diff` extends `SendFx.cpp`: a second effect gets the upper 512 KiB of its send's scratch region, it is
-  restarted by an engine reset but not by a new first effect, so its tail rings on through the change, and the send idles only after both tails.
-  Stock's three scratch requests are 352,800, 237,864 and 2 x 32,768 bytes, so none reaches the upper half.
-
-- `Link.hpp` carries a send's second effect and its eight settings from the controller to the audio processor, as ten
-  of stock's global parameter messages with IDs 240 to 249. `hook.s` takes them at `8d5b144e`, before the SDK's own
-  hook site. An incomplete group changes nothing and is not sent again. An effect change fades over 12 ms each way.
-- `turn.s` takes an encoder turn before any page sees it. Its site, `8d51f204`, is in stock's note of a moved encoder.
-  A turn the gesture takes returns to the end of the encoder dispatcher `8c0b5c0c`.
-- `synth_controls.diff` lets the FX page show and edit the second effect, with the SDK's own titles, captions and steps.
-- `list.s`, with `send_fx.diff`, makes stock's effect list and page work on the second slot while the page shows it. A
-  choice from the list goes to the slot with the effect's defaults from the content catalog (`8d4e2092`), the list opens
-  at the slot's effect (`8d587824`), and the page (`8d527d64`) and header name (`8d53b83e`) are the slot's.
-- `Marks.hpp` draws the send at the top left of the FX page: `I`, one square per position and `O`, joined by dots. The
-  square shown is white; an empty position is hollow. It draws into the finished frame, after the display task's page
-  loop (`8d5214d8`). On a machine's own screen it shows only while the FX key is held.
-- `control.cpp` keeps what the controller knows of both second effects. Edits between two controller updates go out as
-  one group of messages. `extension.cpp` reports the FX track keys and project changes. At a change of project tails stop.
-- A pattern keeps a send's second effect in words 42 to 47 of the send track's 58: its number and whether it is emptied,
-  its eight settings at 15 bits each, and its shift row. Stock never used them (0 in all 119 send patterns of 47 projects
-  examined), so it saves, copies and switches them with the pattern. Each update compares the current pattern's words with
-  the last ones seen, and takes the effect from them if they differ. Words 49 to 51 and 53 to 56 are free for a third.
-- An effect reads its shift row from word 36 of the send track, so word 47 stands in for it while the second effect runs.
-- Changing places writes the first effect as stock's list does, with its eight settings and shift row (word 36). Both
-  effects start afresh. Step locks and LFOs stay on the first position, as when another effect is loaded there.
+The extension cannot be an `.xymod` file yet. The loader refuses extensions that patch the base firmware
+(`docs/loadable.md` in the SDK). `sdk-request.md` lists the services that the base would need.
 
 ## Use
 
-Hold the FX I or FX II track key (7 or 8), then:
+Hold the FX I or FX II track key (7 or 8). Then use an encoder:
 
-- turn encoder 1: which position the page shows, the first (left) or the second (right)
-- turn encoder 2: moves the effect shown, right to the second position or left to the first; the two change places with
-  their settings, and the page follows. Nothing happens while the second position is empty
-- click encoder 1, second position shown: empties it; another click puts its effect back, settings included
+- **Turn encoder 1** to select the position that the page shows. Left is the first position. Right is the second position.
+- **Turn encoder 2** to move the effect that the page shows. Right moves it to the second position. Left moves it to the
+  first position. The two effects change places with their settings, and the page follows the effect that you moved. If the
+  second position is empty, nothing happens.
+- **Click encoder 1** while the page shows the second position to empty that position. Click again to restore its effect
+  and settings.
 
-The other encoders do nothing while the key is held.
+The other encoders do nothing while you hold the key.
 
-Release the key. While the second position is shown, Shift + FX key loads into it, the four encoders edit it, Shift
-turns finely and a click reaches controls 5 to 8, as for any effect.
+Release the key to edit the effect. While the page shows the second position:
 
-Limits: a second effect must not use audio snapshots or the `l2_data` capability; nothing stops the list
-from offering one that does. A send with no first effect does not run its second one. The second effect has no step
-locks or LFOs.
+- Shift + the FX key loads an effect into the second position.
+- The four encoders edit the second effect.
+- Shift gives fine turns, and a click reaches controls 5 to 8, as for any effect.
+
+The row at the top left of the page shows the send: `I`, one square for each position, and `O`. The white square is the
+position that the page shows. A hollow square is an empty position. On a machine's own screen, the row is visible only
+while you hold the key.
+
+## Limits
+
+- Each send has a maximum of two effects.
+- The second effect must not use audio snapshots or the `l2_data` capability. The effect list can still offer such an
+  effect.
+- If a send has no first effect, its second effect does not run.
+- Step locks and LFOs reach only the first effect.
+- There is no choice between pre-fader and post-fader.
 
 ## Build and test
 
-From the SDK checkout beside this folder. The output folder must be outside both and end in `-dev`:
+Run these commands from an SDK checkout beside this folder. The output folder must be outside both folders, and its name
+must end in `-dev`.
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
     python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-015-dev
 
-`python measure.py 25 0 <label>` reads live CPU use over USB MIDI: metric 7 is FX I, 8 is FX II, 14 the whole block.
+`python measure.py 25 0 <label>` reads live CPU use through USB MIDI. Metric 7 is FX I, metric 8 is FX II, and metric 14 is
+the whole block.
 
-## Measured on the device (2026-12-29)
+## How it works
 
-One 25 s run each of the same 24-voice pattern, with the first prototype (Ping Pong on FX I only):
+### Audio
 
-| | First version | Loops and idling | Empty slot | No chaining code |
+- `hook.s` replaces the stock effect call at `8d50f6c8`, in the send call `8d50f594`.
+- `chain.cpp` makes that call and then runs the second effect. It adds the output of the first effect back at the Dry
+  level of the second effect. The second effect comes from the factory in the stock effect table, as a first effect does.
+- `send_fx.diff` extends `SendFx.cpp`. A second effect gets the upper 512 KiB of the scratch region of its send. The three
+  stock scratch requests are 352,800, 237,864 and 2 x 32,768 bytes, so none of them reaches the upper half.
+- An engine reset restarts the second effect. A new first effect does not, so the tail of the second effect continues.
+- A send idles only after both tails end.
+- An effect reads its Shift row from word 36 of the send track. While the second effect runs, word 47 replaces word 36.
+
+### Messages to the audio processor
+
+- `Link.hpp` sends the second effect and its eight settings to the audio processor. It uses ten stock global parameter
+  messages, with IDs 240 to 249.
+- `hook.s` receives them at `8d5b144e`, before the hook site of the SDK.
+- An incomplete group of messages changes nothing, and the controller does not send it again.
+- When the effect changes, the old effect fades out for 12 ms and the new effect fades in for 12 ms.
+
+### Controls and display
+
+- `turn.s` receives an encoder turn before any page does. Its site, `8d51f204`, is where stock records a moved encoder. If
+  the gesture uses the turn, the code returns to the end of the encoder dispatcher `8c0b5c0c`.
+- `synth_controls.diff` lets the FX page show and edit the second effect. It uses the titles, captions and steps of the SDK.
+- `list.s` and `send_fx.diff` connect the stock effect list and page to the second position:
+  - A selection from the list loads the effect with its defaults from the content catalog (`8d4e2092`).
+  - The list opens at the second effect (`8d587824`).
+  - The page (`8d527d64`) and the header name (`8d53b83e`) are those of the second effect.
+- `Marks.hpp` draws the row into the finished frame, after the page loop of the display task (`8d5214d8`).
+- `control.cpp` keeps the controller's copy of both second effects. It sends all edits between two controller updates as one
+  group of messages.
+- `extension.cpp` reports the FX track keys and the project changes. When the project changes, the tails stop.
+
+### Storage
+
+- A pattern keeps the second effect in words 42 to 47 of the 58 words of the send track. They hold the effect number, the
+  empty state, eight settings at 15 bits each, and the Shift row.
+- These words were 0 in all 119 send patterns of the 47 projects examined. Stock saves, copies and switches them with the
+  pattern.
+- Each update compares the words of the current pattern with the last words read. If they differ, the extension takes the
+  effect from the pattern.
+- Words 49 to 51 and 53 to 56 are free for a third effect.
+- When the effects change places, the extension writes the first effect as the stock list does. It writes the eight settings
+  and the Shift row (word 36) too. Both effects restart. Step locks and LFOs stay on the first position, as they do when you
+  load a different effect there.
+
+## Device results
+
+All CPU readings are 25-second runs on one device, on 2026-12-29.
+
+### CPU: first prototype
+
+This version ran Ping Pong on FX I only. All four runs used the same 24-voice pattern.
+
+| | First version | Loops and idling | Empty position | No chaining code |
 |---|---|---|---|---|
 | FX I average | 7.2% | 7.0% | 2.9% | 2.8% |
 | Worst block | 100.4% | 96.9% | 92.0% | 93.1% |
 | Late blocks / glitches | 2 / 6 | 0 / 0 | 0 / 0 | 0 / 0 |
 
-`fx-chain-004-dev`, both chains, same pattern, one 25 s run: FX I 7.0%, FX II 6.9%, whole
-block 77.5% average and 96.8% worst, no late blocks or glitches. The voice budget was already down to 21+1 (24+3 in the
-other runs) when the reading began, so stock had cut voices earlier: the clean result was partly paid for in polyphony.
+### CPU: two effects on both sends
 
-`fx-chain-003-dev` froze the OP-XY while its effect list was scrolled (no error in the OS log). It gave each second
-effect the same memory as the first: stock keeps FX II's scratch region first, then FX I's. `fx-chain-004-dev` fixes
-that, and the same scrolling on both sends no longer freezes it. By ear, with lofi first: Ping Pong follows it on
-FX I and Halo on FX II. Stock delay and chorus are clean and both sends wake cleanly. A new first effect restarted the
-second one there; `fx-chain-005-dev` lets it ring on instead. Open: whether a project load clears old echoes.
+| | `004` | `007` | `011` |
+|---|---|---|---|
+| FX I effects | not recorded + Ping Pong | lofi + Halo | lofi + Ping Pong |
+| FX II effects | not recorded + Halo | phaser + Ping Pong | Halo + delay |
+| FX I average | 7.0% | 8.3% | 8.5% |
+| FX II average | 6.9% | 6.6% | 7.2% |
+| Whole block, average | 77.5% | 77.6% | 78.6% |
+| Worst block | 96.8% | 98.8% | 94.1% |
+| Late blocks / glitches | 0 / 0 | 0 / 0 | 0 / 0 |
+| Voice budget | 21+1 | 21+1 | 18+1 |
 
-`fx-chain-006-dev` on the device: switching the second effect and stepping its first control worked on both sends, with
-no freeze.
+Run `004` used the pattern of the first prototype. The voice budget was 24+3 in the prototype runs. In run `004` it was 21+1
+before the reading began, because stock had already cut voices. The lower voice count is part of the reason for that clean
+result. Run `007` had four tail kills. Run `011` had 18 voices, with no voice cuts or tail kills.
 
-`fx-chain-007-dev` on the device: the gesture worked on both sends, and the page's names and values followed it. One 25 s
-run with a loop playing and both chains on: FX I 8.3%, FX II 6.6%, whole block 77.6% on average and 98.8% at worst, no
-late blocks or glitches, 4 tail kills, voice budget 21+1. FX I held lofi and Halo, FX II
-phaser and Ping Pong, so the per-send figures do not compare directly with `fx-chain-004-dev`. Echoes ring on through a
-new first effect and stop on a project load.
+### Function
 
-`fx-chain-008-dev` on the device: a first version of the row, with a `1/2` mark at the top left, worked on both sends.
-The mark is gone because the squares already say it.
+| Build | Result |
+|---|---|
+| `003` | The OP-XY froze during a scroll of the effect list. The second effect used the same memory as the first effect. |
+| `004` | The same scroll did not freeze it. Both sends woke cleanly, and stock delay and chorus were clean. |
+| `006` | A change of the second effect, and of its first control, worked on both sends. |
+| `007` | The encoder 1 gesture worked on both sends. Tails continued through a new first effect and stopped at a project load. |
+| `010` | The effect list loaded into the second position. The page and the row followed it. |
+| `011` | The click emptied the second position and restored it. |
+| `012` | Second effects and their settings came back after a project change and after a restart. |
+| `015` | Pattern switches during playback, pattern copies and place changes worked. An empty position stayed empty after a save. |
 
-`fx-chain-009-dev` on the device: the row at the bottom centre was fine. It moved because a machine's screen may use that area.
+Not tested on the device:
 
-`fx-chain-010-dev` on the device: loading from stock's list into the second position, the page following the position
-shown, and the row at the top left all worked. Emptying was a turn of encoder 3 then.
+- The Shift row of a second effect. No effect in the build has one.
+- The CPU use of build `015`.
 
-`fx-chain-011-dev` on the device: the held click empties the second position and brings its effect back. One 25 s run with
-a pattern playing, lofi and Ping Pong on FX I, Halo and stock's delay on FX II: FX I 8.5%, FX II 7.2%, whole block 78.6%
-on average and 94.1% at worst, no late blocks, glitches, voice cuts or tail kills, 18 voices, voice budget 18+1.
-
-`fx-chain-012-dev` on the device: both second effects came back after saving and opening another project, and with their
-settings after a restart.
-
-Projects saved with `fx-chain-012-dev` kept one second effect a send, in the companion file. That format is gone: such a
-project opens with the second positions empty.
-
-`fx-chain-015-dev` on the device: a second effect per pattern, encoder 2 changes the two effects' places, and a
-second effect has its own shift row, shown and edited with Shift as the first one's. Switching patterns while playing,
-copying a pattern, changing places both ways, and an emptied position after a save all worked. Not tested there: the
-shift row, as no effect in the build has one, and CPU use of this build.
+Build `012` saved one second effect for each send in the companion file. Later builds do not read that format. Such a project
+opens with empty second positions.
 
 ## License
 
-MIT, as the Open-XY SDK ([LICENSE](LICENSE)). The two `.diff` files contain lines of the SDK's sources.
+MIT, as the Open-XY SDK ([LICENSE](LICENSE)). The two `.diff` files contain lines from the SDK sources.
