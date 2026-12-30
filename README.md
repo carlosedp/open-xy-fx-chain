@@ -1,11 +1,18 @@
 # FX chain prototype
 
+> **FX chain is moving into the Open-XY SDK.** [Pull request #1021](https://github.com/etcetc000/open-xy/pull/1021) adds it
+> as the opt-in `fx_chain` capability, and it is in review. To try that version, follow the steps in the pull request. This
+> repository holds the earlier prototype, which patches the SDK.
+
 FX chain is an opt-in Open-XY extension. It runs two effects in series on each FX send. The player selects the second
 effect from the stock effect list. It can be a stock effect or an effect machine in the build. Each pattern keeps its own
 second effect, as it keeps its first effect.
 
-This is an experimental prototype for OS 1.2.1. You build it from source with the Open-XY SDK. It needs the SDK branch
-`sdk/fx-chain-project-state`, which is not in the SDK yet. The branch does two things:
+This is an experimental prototype for OS 1.2.1. You build it from source with the Open-XY SDK, at commit
+[`362050d57`](https://github.com/carlosedp/open-xy/commit/362050d57) of the branch `sdk/fx-chain-project-state`. Later commits
+of that branch contain FX chain itself, so the prototype does not build with them.
+
+That commit does two things that the prototype needs:
 
 - It defines the pattern words that hold the second effect (`SendChain.hpp`).
 - It corrects the effect number when a project opens in a build that numbers its machines differently.
@@ -56,8 +63,8 @@ while you hold the key.
 
 ## Build and test
 
-Run these commands from an SDK checkout beside this folder. The output folder must be outside both folders, and its name
-must end in `-dev`.
+Run these commands from an SDK checkout beside this folder, at commit `362050d57`. The output folder
+must be outside both folders, and its name must end in `-dev`.
 
     python sdk.py test --extension ../open-xy-fx-chain --allow-local-platform-extensions --stock-os <stock>/os.ldr
     python sdk.py build --extension ../open-xy-fx-chain --machine <pingpong> --machine <halo> --allow-local-platform-extensions --stock-os <stock>/os.ldr --out <builds>/fx-chain-015-dev
