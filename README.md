@@ -4,7 +4,8 @@ An opt-in Open-XY extension that runs a second effect after the one each FX send
 effect list, so it can be a stock effect or any effect machine in the build. It belongs to
 the pattern, as the first effect does.
 
-The SDK branch `sdk/fx-chain-project-state` is needed: it defines the pattern words used (`SendChain.hpp`) and keeps a
+This is an experimental prototype, built from source with the Open-XY SDK for OS 1.2.1. It needs the SDK branch
+`sdk/fx-chain-project-state`, which is not in the SDK yet: it defines the pattern words used (`SendChain.hpp`) and keeps a
 machine's number right when a project opens in another build. Firmware without this extension leaves the words alone.
 
 It cannot be an `.xymod` file yet: the loader refuses extensions that patch the base (`docs/loadable.md` in the SDK).
@@ -40,6 +41,11 @@ It cannot be an `.xymod` file yet: the loader refuses extensions that patch the 
 - An effect reads its shift row from word 36 of the send track, so word 47 stands in for it while the second effect runs.
 - Changing places writes the first effect as stock's list does, with its eight settings and shift row (word 36). Both
   effects start afresh. Step locks and LFOs stay on the first position, as when another effect is loaded there.
+
+## Use
+
+Hold the FX I or FX II track key (7 or 8), then:
+
 - turn encoder 1: which position the page shows, the first (left) or the second (right)
 - turn encoder 2: moves the effect shown, right to the second position or left to the first; the two change places with
   their settings, and the page follows. Nothing happens while the second position is empty
@@ -114,3 +120,7 @@ project opens with the second positions empty.
 second effect has its own shift row, shown and edited with Shift as the first one's. Switching patterns while playing,
 copying a pattern, changing places both ways, and an emptied position after a save all worked. Not tested there: the
 shift row, as no effect in the build has one, and CPU use of this build.
+
+## License
+
+MIT, as the Open-XY SDK ([LICENSE](LICENSE)). The two `.diff` files contain lines of the SDK's sources.
