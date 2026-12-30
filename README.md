@@ -15,6 +15,13 @@ Firmware without this extension does not change these words.
 The extension cannot be an `.xymod` file yet. The loader refuses extensions that patch the base firmware
 (`docs/loadable.md` in the SDK). `sdk-request.md` lists the services that the base would need.
 
+## Signal flow
+
+![Tracks feed the main mix, FX I and FX II. On each send the first effect feeds the second effect, then the stock filter, level and pan.](docs/signal-flow.svg)
+
+The extension adds only the second effect and its Dry path. Everything else is stock. The Dry control of the second effect
+sets how much of the first effect passes around it.
+
 ## Use
 
 Hold the FX I or FX II track key (7 or 8). Then use an encoder:

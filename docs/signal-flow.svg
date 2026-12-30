@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" role="img" aria-labelledby="t d" font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15">
+  <title id="t">Signal flow of the two FX sends</title>
+  <desc id="d">Each track feeds the main mix, FX I and FX II. Each send runs its first effect, then its second effect, then the stock filter, level and pan, and returns to the main mix. The Dry control of the second effect passes the first effect around it.</desc>
+  <style>
+    text { fill: #fff }
+    .mid { text-anchor: middle }
+    .small { font-size: 13px; fill: #b4b4b4 }
+    .dark { fill: #111; font-weight: 600 }
+    .accent { fill: #ffb454 }
+    .box { fill: #111; stroke: #fff; stroke-width: 1.5 }
+    .new { fill: #ffb454 }
+    .plain { stroke: #fff; stroke-width: 1.5; fill: none }
+    .line { stroke: #fff; stroke-width: 1.5; fill: none; marker-end: url(#a) }
+    .dots { stroke: #ffb454; stroke-width: 2; stroke-dasharray: 2 5; fill: none; marker-end: url(#b) }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff"/></marker>
+    <marker id="b" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#ffb454"/></marker>
+  </defs>
+  <rect width="1000" height="440" rx="14" fill="#111"/>
+  <rect x="30" y="84" width="100" height="272" class="box"/>
+  <text x="80" y="225" class="mid">Tracks</text>
+  <rect x="880" y="84" width="90" height="272" class="box"/>
+  <text x="925" y="225" class="mid">Main mix</text>
+
+  <!-- FX I -->
+  <text x="150" y="102" class="small">FX I send level</text>
+  <path d="M130 116H290" class="line"/>
+  <rect x="290" y="90" width="110" height="52" class="box"/>
+  <text x="345" y="121" class="mid">First effect</text>
+  <path d="M400 116H470" class="line"/>
+  <rect x="470" y="90" width="130" height="52" class="new"/>
+  <text x="535" y="121" class="mid dark">Second effect</text>
+  <path d="M600 116H647" class="line"/>
+  <path d="M432 116V66H660V103" class="dots"/>
+  <circle cx="432" cy="116" r="4" fill="#fff"/>
+  <text x="546" y="58" class="small mid accent">Dry of the second effect</text>
+  <circle cx="660" cy="116" r="12" class="box"/>
+  <path d="M654 116h12M660 110v12" class="plain"/>
+  <path d="M672 116H710" class="line"/>
+  <rect x="710" y="90" width="110" height="52" class="box"/>
+  <text x="765" y="113" class="mid">Filter</text>
+  <text x="765" y="131" class="mid">level, pan</text>
+  <path d="M820 116H880" class="line"/>
+  <text x="345" y="162" class="small mid">FX I, key 7</text>
+
+  <!-- The tracks themselves -->
+  <text x="150" y="206" class="small">Track level</text>
+  <path d="M130 220H880" class="line"/>
+
+  <!-- FX II -->
+  <text x="150" y="310" class="small">FX II send level</text>
+  <path d="M130 324H290" class="line"/>
+  <rect x="290" y="298" width="110" height="52" class="box"/>
+  <text x="345" y="329" class="mid">First effect</text>
+  <path d="M400 324H470" class="line"/>
+  <rect x="470" y="298" width="130" height="52" class="new"/>
+  <text x="535" y="329" class="mid dark">Second effect</text>
+  <path d="M600 324H647" class="line"/>
+  <path d="M432 324V274H660V311" class="dots"/>
+  <circle cx="432" cy="324" r="4" fill="#fff"/>
+  <text x="546" y="266" class="small mid accent">Dry of the second effect</text>
+  <circle cx="660" cy="324" r="12" class="box"/>
+  <path d="M654 324h12M660 318v12" class="plain"/>
+  <path d="M672 324H710" class="line"/>
+  <rect x="710" y="298" width="110" height="52" class="box"/>
+  <text x="765" y="321" class="mid">Filter</text>
+  <text x="765" y="339" class="mid">level, pan</text>
+  <path d="M820 324H880" class="line"/>
+  <text x="345" y="370" class="small mid">FX II, key 8</text>
+
+  <rect x="30" y="397" width="14" height="14" class="new"/>
+  <text x="52" y="409" class="small">Added by this extension</text>
+  <rect x="222" y="397" width="14" height="14" class="box"/>
+  <text x="244" y="409" class="small">Stock</text>
+</svg>
