@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" role="img" aria-labelledby="t d" font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15">
   <title id="t">Signal flow of the two FX sends</title>
-  <desc id="d">Each track feeds the main mix, FX I and FX II. Each send runs its first effect, then its second effect, then the stock filter, level and pan, and returns to the main mix. The Dry control of the second effect passes the first effect around it.</desc>
+  <desc id="d">Each track feeds the main mix, FX I and FX II. FX I shows series: the first effect feeds the second effect, whose Dry control passes the first effect around it. FX II shows parallel: both effects receive the send and their outputs are added. The stock filter, level and pan follow, then the main mix. Each send can use either mode.</desc>
   <style>
     text { fill: #fff }
     .mid { text-anchor: middle }
@@ -42,24 +42,24 @@
   <text x="765" y="113" class="mid">Filter</text>
   <text x="765" y="131" class="mid">level, pan</text>
   <path d="M820 116H880" class="line"/>
-  <text x="345" y="162" class="small mid">FX I, key 7</text>
+  <text x="345" y="162" class="small mid">FX I, key 7: series</text>
 
   <!-- The tracks themselves -->
   <text x="150" y="206" class="small">Track level</text>
   <path d="M130 220H880" class="line"/>
 
-  <!-- FX II -->
+  <!-- FX II, in parallel -->
   <text x="150" y="310" class="small">FX II send level</text>
-  <path d="M130 324H290" class="line"/>
-  <rect x="290" y="298" width="110" height="52" class="box"/>
-  <text x="345" y="329" class="mid">First effect</text>
-  <path d="M400 324H470" class="line"/>
-  <rect x="470" y="298" width="130" height="52" class="new"/>
-  <text x="535" y="329" class="mid dark">Second effect</text>
-  <path d="M600 324H647" class="line"/>
-  <path d="M432 324V274H660V311" class="dots"/>
-  <circle cx="432" cy="324" r="4" fill="#fff"/>
-  <text x="546" y="266" class="small mid accent">Dry of the second effect</text>
+  <path d="M130 324H250" class="plain"/>
+  <circle cx="250" cy="324" r="4" fill="#fff"/>
+  <path d="M250 324V283H470" class="line"/>
+  <path d="M250 324V365H470" class="line"/>
+  <rect x="470" y="257" width="130" height="52" class="box"/>
+  <text x="535" y="288" class="mid">First effect</text>
+  <rect x="470" y="339" width="130" height="52" class="new"/>
+  <text x="535" y="370" class="mid dark">Second effect</text>
+  <path d="M600 283H660V311" class="line"/>
+  <path d="M600 365H660V337" class="line"/>
   <circle cx="660" cy="324" r="12" class="box"/>
   <path d="M654 324h12M660 318v12" class="plain"/>
   <path d="M672 324H710" class="line"/>
@@ -67,10 +67,11 @@
   <text x="765" y="321" class="mid">Filter</text>
   <text x="765" y="339" class="mid">level, pan</text>
   <path d="M820 324H880" class="line"/>
-  <text x="345" y="370" class="small mid">FX II, key 8</text>
+  <text x="345" y="329" class="small mid">FX II, key 8: parallel</text>
 
   <rect x="30" y="397" width="14" height="14" class="new"/>
   <text x="52" y="409" class="small">Added by this extension</text>
   <rect x="222" y="397" width="14" height="14" class="box"/>
   <text x="244" y="409" class="small">Stock</text>
+  <text x="970" y="409" class="small" text-anchor="end">Each send can use either mode</text>
 </svg>

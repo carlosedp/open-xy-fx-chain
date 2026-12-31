@@ -1,15 +1,21 @@
 # FX chain
 
-FX chain is an opt-in Open-XY extension for OP-XY OS 1.2.1. It runs two effects in series on each FX send, for example a
-delay into a reverb. The second effect can be a stock effect or an effect machine in the build. Each pattern keeps its own
-second effect, as it keeps its first effect.
+FX chain is an opt-in Open-XY extension for OP-XY OS 1.2.1. It runs two effects on each FX send: in series, for
+example a delay into a reverb, or in parallel, side by side. The second effect can be a stock effect or an effect machine in the build. Each pattern keeps its own
+second effect and mode, as it keeps its first effect.
 
 It is experimental. Keep a backup of your projects.
 
-![Tracks feed the main mix, FX I and FX II. On each send the first effect feeds the second effect, then the stock filter, level and pan.](docs/signal-flow.svg)
+![Tracks feed the main mix, FX I and FX II. FX I shows series: the first effect feeds the second. FX II shows parallel: both effects receive the send, and their outputs are added. The stock filter, level and pan follow.](docs/signal-flow.svg)
 
-The Dry control of the second effect sets how much of the first effect passes around it. Everything after the second effect
-is stock.
+The diagram shows one mode on each send. Each send can use either mode.
+
+- **Series:** the first effect feeds the second effect. The Dry control of the second effect sets how much of the first
+  effect passes around it.
+- **Parallel:** both effects receive the same signal from the send, and their outputs are added. The Dry control of the
+  second effect does nothing. The Dry control of the first effect sets the direct sound of the tracks, as in stock.
+
+The tracks keep their two stock send levels. The stock filter, level and pan act on both effects of a send together.
 
 ## Use
 
@@ -19,10 +25,12 @@ Hold the FX I or FX II track key (7 or 8). Then use an encoder:
 - **Turn encoder 2** to move the effect that the page shows. The two effects change places with their settings. If the
   second position is empty, nothing happens.
 - **Click encoder 1** while the page shows the second position to empty it. Click again to restore its effect.
+- **Click encoder 2** to change between series and parallel. If the send never had a second effect, nothing happens.
 
 Release the key to edit the effect that the page shows. Shift + the FX key opens the effect list for that position.
 
 A row at the top left of the page shows both positions. The white square is the position shown, and a hollow square is empty.
+In series the squares are side by side. In parallel the first position is above the second.
 
 ## Limits
 
@@ -30,6 +38,7 @@ A row at the top left of the page shows both positions. The white square is the 
 - If a send has no first effect, its second effect does not run.
 - Step locks and LFOs reach only the first effect.
 - The second effect must not use audio snapshots or the `l2_data` capability. The effect list can still offer such an effect.
+- In parallel, two outputs can be louder than one.
 - A second effect leaves less CPU time for voices. [QA.md](QA.md) has the readings.
 
 ## Add to a build

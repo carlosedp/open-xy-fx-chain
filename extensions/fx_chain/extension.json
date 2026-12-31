@@ -1,7 +1,7 @@
 {
   "id": "fx_chain",
   "name": "FX chain",
-  "description": "Run two effects in series on each FX send. Hold the FX I or FX II track key and use encoders 1 and 2 to select, swap or empty them.",
+  "description": "Run two effects on each FX send, in series or parallel. Hold the FX I or FX II track key and use encoders 1 and 2 to control them.",
   "note": "Experimental. A second effect uses more CPU, so fewer voices can play.",
   "claims": [],
   "actions": [],
