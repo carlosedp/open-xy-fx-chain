@@ -25,7 +25,7 @@ Hold the FX I or FX II track key (7 or 8). Then use an encoder:
 - **Turn encoder 2** to move the effect that the page shows. The two effects change places with their settings. If the
   second position is empty, nothing happens.
 - **Click encoder 1** while the page shows the second position to empty it. Click again to restore its effect.
-- **Click encoder 2** to change between series and parallel. If the send never had a second effect, nothing happens.
+- **Click encoder 2** to change between series and parallel. This also works while the second position is empty.
 
 Release the key to edit the effect that the page shows. Shift + the FX key opens the effect list for that position.
 
@@ -49,7 +49,7 @@ The extension in [`extensions/fx_chain`](extensions/fx_chain) contains only a ma
     python sdk.py test --extension ../open-xy-fx-chain/extensions/fx_chain
     python sdk.py build --extension ../open-xy-fx-chain/extensions/fx_chain --machine <machine> --stock-os <stock>/os.ldr --out <builds>/fx-chain
 
-FX chain cannot load from a `.xymod` file yet.
+FX chain cannot load from a `.xymod` file yet. In a build that loads mods from files, those effects work in both positions.
 
 The SDK documentation describes [the extension](https://github.com/etcetc000/open-xy/blob/staging/docs/extensions.md) and
 [its hooks and pattern words](https://github.com/etcetc000/open-xy/blob/staging/docs/abi-1.2.1.md).
